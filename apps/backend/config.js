@@ -13,6 +13,6 @@ module.exports = cleanEnv(process.env, {
   PLAYLIST_NAME: str({ default: 'Real Release Radar', devDefault: '[DEV] Real Release Radar' }),
   PLAYLIST_DESCRIPTION: str({
     default:
-      'ALL new releases of your followed artists every Friday. Create your own: https://spotify.yoannboyer.com',
+      'ALL new releases of your followed artists every Friday. Create your own: https://spotify.yboyer.dev',
   }),
 })

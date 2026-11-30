@@ -8,7 +8,7 @@
 
 > Creates and updates, every friday, a Release Radar playlist on Spotify with **all** your new weekly tracks.
 
-- [https://spotify.yoannboyer.com](https://spotify.yoannboyer.com)
+- [https://spotify.yboyer.dev](https://spotify.yboyer.dev)
 
 ## Usage
 
