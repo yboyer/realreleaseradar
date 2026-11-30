@@ -337,7 +337,7 @@ const crawl = async (user, nbDays) => {
     if (crawlErr.error === 'invalid_grant') {
       message += ` ${crawlErr.error_description}.`
     } else if (config.DISCUSSION) {
-      message += ' Ask for support at spotify.yoannboyer.com/ask'
+      message += ' Ask for support at spotify.yboyer.dev/ask'
     }
 
     try {
