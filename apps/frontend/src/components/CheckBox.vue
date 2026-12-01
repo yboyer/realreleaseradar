@@ -44,7 +44,7 @@
     display: inline-block;
     margin-right: 0.7em;
   }
-  input[type="checkbox"] {
+  input[type='checkbox'] {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -72,7 +72,7 @@
     left: 2px;
     width: 17px;
     height: 17px;
-    content: "";
+    content: '';
     background: #fff;
     border-radius: 17px;
     transition: 0.3s;
@@ -87,13 +87,13 @@
     background: #1cd760;
   }
 
+  label.main:active:after {
+    width: 21px;
+  }
+
   input:checked + label.main:after {
     left: calc(100% - 2px);
     transform: translateX(-100%);
-  }
-
-  label.main:active:after {
-    width: 21px;
   }
 
   .description {
