@@ -45,13 +45,19 @@ export class ApiError extends Error {
 export default class API {
   private readonly request: AxiosInstance
 
-  constructor(token: string | null) {
+  constructor(token: string | null, signal?: AbortSignal) {
     this.request = axios.create({
       baseURL: 'https://api.spotify.com/v1/',
       headers: {
         Authorization: `Bearer ${token}`,
       },
     })
+    if (signal) {
+      this.request.interceptors.request.use(config => {
+        signal.throwIfAborted()
+        return config
+      })
+    }
     this.request.interceptors.response.use(undefined, async (err: SpotifyError) => {
       const error = new ApiError(err)
       const config = err.config as RetryConfig | undefined
@@ -69,7 +75,7 @@ export default class API {
       console.log(
         `Spotify returned ${error.status}. Retrying in ${delay / 1000}s (${retries + 1}/${MAX_RETRIES}).`
       )
-      await setTimeout(delay)
+      await setTimeout(delay, undefined, { signal })
       const retryConfig = { ...config, retries: retries + 1 }
       return this.request.request(retryConfig)
     })

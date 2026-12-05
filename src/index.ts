@@ -4,10 +4,12 @@ import path from 'node:path'
 import { CronJob } from 'cron'
 
 import type { ApiError, FollowedArtists, Page } from './api.ts'
+import type { PlaylistJob } from './playlist-job.ts'
 import type { User } from './storage.ts'
 import API from './api.ts'
 import auth from './auth.ts'
 import config from './config.ts'
+import { activeJobs } from './playlist-job.ts'
 import { refresh } from './tools.ts'
 import { includesGuestAppearances, isInReleaseWindow, selectTrackUris } from './track-selection.ts'
 import usersDb from './users/db.ts'
@@ -45,11 +47,11 @@ class SpotifyCrawler {
     console.error(this.username, '##', ...args)
   }
 
-  async init(user: User) {
+  async init(user: User, signal: AbortSignal) {
     const token = await refresh(this.username)
     this.includeFeaturing = includesGuestAppearances(user)
     this.playlistId = user.playlistId
-    this.request = new API(token)
+    this.request = new API(token, signal)
   }
 
   async getArtistIds() {
@@ -104,7 +106,6 @@ class SpotifyCrawler {
     }
 
     const publication = { albumIds, trackUris: [...trackUris] }
-    usersDb.savePublication(this.username, publication)
     return publication
   }
 
@@ -248,7 +249,12 @@ class SpotifyCrawler {
   }
 }
 
-const updatePlaylist = async (user: string, nbDays: number | undefined, action: CrawlAction) => {
+const updatePlaylist = async (
+  user: string,
+  nbDays: number | undefined,
+  action: CrawlAction,
+  job: PlaylistJob
+) => {
   const crawler = new SpotifyCrawler(user, nbDays)
   const process = performance.now()
   try {
@@ -259,17 +265,25 @@ const updatePlaylist = async (user: string, nbDays: number | undefined, action: 
       crawler.log(`User ${user} not found`)
       return false
     }
-    await crawler.init(account)
+    await crawler.init(account, job.controller.signal)
+    job.controller.signal.throwIfAborted()
     let publication = account.pendingPublication
     if (action === 'reset') {
       usersDb.reset(user)
       publication = null
     }
-    publication ??= await crawler.preparePublication()
+    if (!publication) {
+      publication = await crawler.preparePublication()
+      job.controller.signal.throwIfAborted()
+      usersDb.savePublication(user, publication)
+    }
+    job.phase = 'updating'
     const playlist = await crawler.getPlaylistId()
     await crawler.publish(playlist, publication.trackUris)
     usersDb.finishPublication(user, publication)
   } catch (crawlErr) {
+    if (job.controller.signal.aborted) return false
+    job.phase = 'updating'
     crawler.error(crawlErr)
     const status = (crawlErr as ApiError).status
     if (status === 403) {
@@ -308,7 +322,15 @@ const crawl = (user: string, nbDays?: number, action: CrawlAction = 'crawl') => 
   const previous = userJobs.get(user)
   if (previous && action === 'crawl' && previous.action !== 'delete') return previous.done
 
-  const run = () => updatePlaylist(user, nbDays, action)
+  const run = async () => {
+    const job: PlaylistJob = { phase: 'searching', controller: new AbortController() }
+    activeJobs.set(user, job)
+    try {
+      return await updatePlaylist(user, nbDays, action, job)
+    } finally {
+      activeJobs.delete(user)
+    }
+  }
   const done = (previous?.done ?? Promise.resolve()).then(run, run).finally(() => {
     if (userJobs.get(user)?.done === done) userJobs.delete(user)
   })

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import EventEmitter from 'node:events'
 
-import type { ErrorRequestHandler, Response } from 'express'
+import type { ErrorRequestHandler, Request, Response } from 'express'
 import cookieParser from 'cookie-parser'
 import express from 'express'
 import morgan from 'morgan'
@@ -52,7 +52,7 @@ type CrawlEvents = {
 }
 
 const app = Object.assign(express(), { emitter: new EventEmitter<CrawlEvents>() })
-app.use(cookieParser())
+app.use(cookieParser(crypto.randomBytes(32).toString('hex')))
 app.use(
   morgan(':date[iso] :remote-addr :method :url HTTP/:http-version :status - :response-time ms')
 )
@@ -64,6 +64,16 @@ app.use((_req, res, next) => {
 async function setCookieAndSend(res: Response, userId: string) {
   const dbUser = usersDb.getUser(userId)
   setProfileCookie(res, dbUser, config.isProduction)
+  if (dbUser) {
+    res.cookie('playlistAccount', userId, {
+      signed: true,
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.isProduction,
+    })
+  } else {
+    res.clearCookie('playlistAccount')
+  }
   res.redirect('/')
 }
 
@@ -100,6 +110,15 @@ const actions = {
     return setCookieAndSend(res, user.id)
   },
 
+  async createNow({ user, access_token, refresh_token, res }: ActionContext) {
+    const account = usersDb.getUser(user.id)
+    if (!account) return setCookieAndSend(res, user.id)
+
+    usersDb.updateTokens(user.id, account.refresh_token, access_token, refresh_token)
+    app.emitter.emit('crawl', user.id)
+    return setCookieAndSend(res, user.id)
+  },
+
   async subscribe({ user, access_token, refresh_token, res }: ActionContext) {
     usersDb.subscribe(user.id, access_token, refresh_token)
 
@@ -132,37 +151,40 @@ const actions = {
 
 const actionNames = Object.keys(actions) as (keyof typeof actions)[]
 
+app.post('/createNow', startAuthorization)
 app.get(
-  actionNames.map(k => `/${k}`),
-  (req, res) => {
-    const state = randomString()
-    const action = req.path.replace('/', '')
-
-    res.cookie(stateKey, state)
-    res.cookie(
-      actionKey,
-      encrypt({
-        key: state,
-        value: action,
-      })
-    )
-
-    const scope = [
-      'user-follow-read',
-      'playlist-read-private',
-      'playlist-modify-public',
-      'ugc-image-upload',
-    ].join(' ')
-    const params = new URLSearchParams([
-      ['response_type', 'code'],
-      ['client_id', config.CLIENT_ID],
-      ['scope', scope],
-      ['redirect_uri', config.REDIRECT_URI],
-      ['state', state],
-    ])
-    res.redirect(`https://accounts.spotify.com/authorize?${params.toString()}`)
-  }
+  actionNames.filter(k => k !== 'createNow').map(k => `/${k}`),
+  startAuthorization
 )
+
+function startAuthorization(req: Request, res: Response) {
+  const state = randomString()
+  const action = req.path.replace('/', '')
+
+  res.cookie(stateKey, state)
+  res.cookie(
+    actionKey,
+    encrypt({
+      key: state,
+      value: action,
+    })
+  )
+
+  const scope = [
+    'user-follow-read',
+    'playlist-read-private',
+    'playlist-modify-public',
+    'ugc-image-upload',
+  ].join(' ')
+  const params = new URLSearchParams([
+    ['response_type', 'code'],
+    ['client_id', config.CLIENT_ID],
+    ['scope', scope],
+    ['redirect_uri', config.REDIRECT_URI],
+    ['state', state],
+  ])
+  res.redirect(`https://accounts.spotify.com/authorize?${params.toString()}`)
+}
 
 const getAction = (state: string | null, hash: unknown) =>
   actionNames.find(action => encrypt({ key: state, value: action }) === hash)

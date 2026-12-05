@@ -39,6 +39,11 @@
               </button>
               <p id="featuring-hint"><%= profile.subscribed ? 'Changes apply the next time we check for releases.' : 'Subscribe to change this setting.' %></p>
             </form>
+            <% const labels = { idle: 'Create now', searching: 'Cancel', cancelling: 'Cancelling…', updating: 'Updating…' } %>
+            <form class="create-now" method="post" action="<%= phase === 'searching' ? '/cancel' : '/createNow' %>" data-labels="<%= JSON.stringify(labels) %>">
+              <button type="submit" class="button primary" <%= ['updating', 'cancelling'].includes(phase) ? 'disabled' : '' %>><span aria-live="polite"><%= labels[phase] %></span></button>
+            </form>
+            <script src="/playlist-status.js" defer></script>
             <form method="get" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
               <button type="submit" class="button <%= profile.subscribed ? 'secondary' : 'primary' %>">
                 <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Subscribe to playlist' %>

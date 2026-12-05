@@ -4,6 +4,7 @@ import type { Express, Response } from 'express'
 import express from 'express'
 
 import type { User } from './storage.ts'
+import { activeJobs } from './playlist-job.ts'
 
 function setProfileCookie(
   res: Response,
@@ -24,7 +25,6 @@ function setProfileCookie(
     httpOnly: true,
     // Send the profile on the first page request after Spotify's redirect.
     sameSite: 'lax',
-    maxAge: 10_000,
     secure,
   })
 }
@@ -62,11 +62,28 @@ function mountPages(app: Express) {
   app.set('view engine', 'ejs')
 
   app.get('/', (req, res) => {
-    res.render('index', { profile: readProfile(req.cookies.user) })
+    res.render('index', {
+      profile: readProfile(req.cookies.user),
+      phase: activeJobs.get(req.signedCookies?.playlistAccount)?.phase ?? 'idle',
+    })
+  })
+
+  app.get('/playlist-status', (req, res) => {
+    res.json({ phase: activeJobs.get(req.signedCookies?.playlistAccount)?.phase ?? 'idle' })
+  })
+
+  app.post('/cancel', (req, res) => {
+    const job = activeJobs.get(req.signedCookies?.playlistAccount)
+    if (job?.phase === 'searching') {
+      job.phase = 'cancelling'
+      job.controller.abort()
+    }
+    res.redirect(303, '/')
   })
 
   app.post('/logout', (_req, res) => {
     res.clearCookie('user')
+    res.clearCookie('playlistAccount')
     res.redirect(303, '/')
   })
 

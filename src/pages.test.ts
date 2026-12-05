@@ -7,15 +7,17 @@ import cookieParser from 'cookie-parser'
 import express from 'express'
 
 import { mountPages, setProfileCookie } from './pages.ts'
+import { activeJobs } from './playlist-job.ts'
 
 let server: Server
 let origin: string
 
 before(async () => {
   const app = express()
-  app.use(cookieParser())
+  app.use(cookieParser('test-secret'))
   app.get('/callback', (_req, res) => {
     setProfileCookie(res, { name: 'Chloé', subscribed: true, appears_on: true }, true)
+    res.cookie('playlistAccount', 'listener', { signed: true })
     res.redirect('/')
   })
   mountPages(app)
@@ -110,5 +112,37 @@ it('serves the stylesheet, artwork and icons directly', async () => {
     const response = await fetch(`${origin}/${file}`, { method: 'HEAD' })
     assert.equal(response.status, 200, file)
     assert.equal(response.headers.get('content-type')?.split(';')[0], type, file)
+  }
+})
+
+it('only cancels a search for the authenticated account', async () => {
+  const response = await fetch(`${origin}/callback`, { redirect: 'manual' })
+  const cookie = response.headers
+    .getSetCookie()
+    .map(value => value.split(';')[0])
+    .join('; ')
+  const controller = new AbortController()
+  activeJobs.set('listener', { phase: 'searching', controller })
+  const cancel = (accountCookie: string) =>
+    fetch(`${origin}/cancel`, {
+      method: 'POST',
+      headers: { cookie: accountCookie },
+      redirect: 'manual',
+    })
+  try {
+    await cancel('playlistAccount=listener')
+    assert.equal(controller.signal.aborted, false)
+    const page = await fetch(origin, { headers: { cookie } })
+    assert.match(await page.text(), /action="\/cancel"/)
+    await cancel(cookie)
+    assert.equal(controller.signal.aborted, true)
+    const publication = new AbortController()
+    activeJobs.set('listener', { phase: 'updating', controller: publication })
+    await cancel(cookie)
+    assert.equal(publication.signal.aborted, false)
+    const status = await fetch(`${origin}/playlist-status`, { headers: { cookie } })
+    assert.deepEqual(await status.json(), { phase: 'updating' })
+  } finally {
+    activeJobs.delete('listener')
   }
 })
