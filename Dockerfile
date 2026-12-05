@@ -27,4 +27,4 @@ RUN mkdir -p /app/apps/backend/users/dbs \
     && ln -s /app/apps/backend/users/dbs /app/src/users/dbs
 VOLUME ["/app/apps/backend/users/dbs"]
 USER node
-CMD ["node", "src/index.js"]
+CMD ["node", "src/index.ts"]

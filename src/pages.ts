@@ -1,7 +1,17 @@
-const path = require('node:path')
-const express = require('express')
+import path from 'node:path'
 
-function setProfileCookie(res, user, secure) {
+import type { Express, Response } from 'express'
+import express from 'express'
+
+import type { User } from './storage.ts'
+
+function setProfileCookie(
+  res: Response,
+  user:
+    | (Pick<User, 'subscribed' | 'appears_on'> & Partial<Pick<User, 'name' | 'image' | 'artists'>>)
+    | null,
+  secure: boolean
+) {
   const profile = user && {
     name: user.name,
     image: user.image,
@@ -19,11 +29,14 @@ function setProfileCookie(res, user, secure) {
   })
 }
 
-function readProfile(cookie) {
+function readProfile(cookie: unknown) {
   if (!cookie || typeof cookie !== 'string') return null
 
   try {
-    const profile = JSON.parse(Buffer.from(cookie, 'base64').toString('utf8'))
+    const profile = JSON.parse(Buffer.from(cookie, 'base64').toString('utf8')) as Record<
+      string,
+      unknown
+    > | null
     if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return null
 
     const image = typeof profile.image === 'string' ? URL.parse(profile.image) : null
@@ -31,7 +44,11 @@ function readProfile(cookie) {
       name: typeof profile.name === 'string' ? profile.name : '',
       image: image?.protocol === 'https:' || image?.protocol === 'http:' ? image.href : null,
       artists:
-        Number.isSafeInteger(profile.artists) && profile.artists >= 0 ? profile.artists : null,
+        typeof profile.artists === 'number' &&
+        Number.isSafeInteger(profile.artists) &&
+        profile.artists >= 0
+          ? profile.artists
+          : null,
       subscribed: profile.subscribed === true,
       includeFeaturing: profile.includeFeaturing === true,
     }
@@ -40,8 +57,8 @@ function readProfile(cookie) {
   }
 }
 
-function mountPages(app) {
-  app.set('views', path.join(__dirname, 'views'))
+function mountPages(app: Express) {
+  app.set('views', path.join(import.meta.dirname, 'views'))
   app.set('view engine', 'ejs')
 
   app.get('/', (req, res) => {
@@ -54,9 +71,9 @@ function mountPages(app) {
   })
 
   app.get('/playlist-cover.jpg', (_req, res) => {
-    res.sendFile('large.jpg', { root: path.join(__dirname, '../.github') })
+    res.sendFile('large.jpg', { root: path.join(import.meta.dirname, '../.github') })
   })
-  app.use(express.static(path.join(__dirname, 'public')))
+  app.use(express.static(path.join(import.meta.dirname, 'public')))
 }
 
-module.exports = { mountPages, setProfileCookie }
+export { mountPages, setProfileCookie }

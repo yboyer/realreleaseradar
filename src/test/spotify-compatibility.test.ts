@@ -1,0 +1,279 @@
+import type { Server } from 'node:http'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { after, before, test as it, mock } from 'node:test'
+
+import type { InternalAxiosRequestConfig, RawAxiosResponseHeaders } from 'axios'
+import axios from 'axios'
+
+import openStore from '../storage.ts'
+
+// Use the development configuration and a fake Spotify transport in this test process.
+process.env.NODE_ENV = 'development'
+process.env.CLIENT_ID = 'test'
+process.env.CLIENT_SECRET = 'test'
+delete process.env.REDIRECT_URI
+const redirectUri = 'http://127.0.0.1:3000/callback'
+const store = openStore(':memory:')
+after(() => store.close())
+let respond: (config: InternalAxiosRequestConfig) => Promise<{ data: unknown }>
+mock.module('../users/db.ts', { exports: { default: store } })
+mock.module(import.meta.resolve('axios'), {
+  exports: {
+    default: axios.create({
+      adapter: async config => ({
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        ...(await respond(config)),
+      }),
+    }),
+  },
+})
+const { refresh } = await import('../tools.ts')
+const { default: auth } = await import('../auth.ts')
+const { default: API } = await import('../api.ts')
+
+function spotifyError(
+  config: InternalAxiosRequestConfig,
+  status: number,
+  data: unknown,
+  headers: RawAxiosResponseHeaders = {}
+) {
+  return new axios.AxiosError(`Spotify returned ${status}`, undefined, config, undefined, {
+    config,
+    statusText: '',
+    status,
+    data,
+    headers,
+  })
+}
+
+let origin: string
+let server: Server
+before(async () => {
+  server = auth.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Expected a TCP server address')
+  origin = `http://127.0.0.1:${address.port}`
+})
+after(() => server[Symbol.asyncDispose]())
+
+async function signIn(action: string) {
+  const start = await fetch(`${origin}/${action}`, { redirect: 'manual' })
+  assert.equal(start.status, 302)
+  const url = new URL(start.headers.get('location') ?? '')
+  assert.equal(url.origin + url.pathname, 'https://accounts.spotify.com/authorize')
+  assert.equal(url.searchParams.get('redirect_uri'), redirectUri)
+  assert.deepEqual(
+    new Set((url.searchParams.get('scope') ?? '').split(' ')),
+    new Set([
+      'user-follow-read',
+      'playlist-read-private',
+      'playlist-modify-public',
+      'ugc-image-upload',
+    ])
+  )
+  const cookie = start.headers
+    .getSetCookie()
+    .map(value => value.split(';')[0])
+    .join('; ')
+  const query = new URLSearchParams({
+    code: 'test-code',
+    state: url.searchParams.get('state') ?? '',
+  })
+  return fetch(`${origin}/callback?${query}`, { headers: { cookie }, redirect: 'manual' })
+}
+
+function respondToSignIn(config: InternalAxiosRequestConfig, id: string) {
+  switch (config.url) {
+    case 'https://accounts.spotify.com/api/token':
+      return { data: { access_token: 'new-access', refresh_token: 'new-refresh' } }
+    case 'me':
+      return { data: { id, display_name: 'Listener' } }
+    case 'me/following?type=artist&limit=1':
+      return { data: { artists: { total: 3 } } }
+    default:
+      throw new Error(`Unexpected Spotify request: ${config.url}`)
+  }
+}
+
+it('refresh stores a rotated token and keeps it across renewals and temporary errors', async () => {
+  const id = 'rotation'
+  store.subscribe(id, 'access', 'first')
+  const tokensUsed: (string | null)[] = []
+  respond = async config => {
+    const form = new URLSearchParams(config.data)
+    assert.equal(form.get('grant_type'), 'refresh_token')
+    tokensUsed.push(form.get('refresh_token'))
+    if (tokensUsed.length === 1)
+      return { data: { access_token: 'access-2', refresh_token: 'second' } }
+    if (tokensUsed.length === 2) return { data: { access_token: 'access-3' } }
+    throw spotifyError(config, 503, { error: 'temporarily_unavailable' })
+  }
+  assert.equal(await refresh(id), 'access-2')
+  assert.equal(await refresh(id), 'access-3')
+  await assert.rejects(refresh(id), { status: 503 })
+  assert.deepEqual(tokensUsed, ['first', 'second', 'second'])
+  assert.equal(store.getUser(id)?.access_token, 'access-3')
+  assert.equal(store.getUser(id)?.refresh_token, 'second')
+  assert.ok(store.subscribedIds().includes(id))
+})
+
+it('an expired authorization pauses only that listener and signing in resumes their pending playlist', async () => {
+  const id = 'expired'
+  const published = { albumIds: ['previous-album'], trackUris: ['previous-track'] }
+  const pending = { albumIds: ['new-album'], trackUris: ['new-track'] }
+  store.subscribe(id, 'expired-access', 'expired-refresh')
+  store.setFeaturing(id, false, 'expired-access', 'expired-refresh')
+  store.setPlaylistId(id, 'original-playlist')
+  store.savePublication(id, published)
+  store.finishPublication(id, published)
+  store.savePublication(id, pending)
+  const previous = store.getUser(id)
+
+  const expired = mock.fn(async (config: InternalAxiosRequestConfig) => {
+    throw spotifyError(config, 400, {
+      error: 'invalid_grant',
+      error_description: 'Refresh token revoked',
+    })
+  })
+  respond = expired
+  await assert.rejects(refresh(id), { code: 'invalid_grant', message: /Spotify Connect/ })
+  await assert.rejects(refresh(id), { code: 'invalid_grant' })
+  assert.equal(expired.mock.callCount(), 1)
+  assert.deepEqual(store.getUser(id), { ...previous, refresh_token: null, access_token: null })
+  assert.ok(!store.subscribedIds().includes(id))
+
+  const crawls: string[] = []
+  auth.emitter.once('crawl', userId => crawls.push(userId))
+  const requests: InternalAxiosRequestConfig[] = []
+  respond = async config => {
+    requests.push(config)
+    return respondToSignIn(config, id)
+  }
+  const callback = await signIn('connect')
+  assert.equal(callback.status, 302)
+  assert.equal(callback.headers.get('location'), '/')
+  const [exchange, profile] = requests
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(exchange.data)), {
+    grant_type: 'authorization_code',
+    redirect_uri: redirectUri,
+    code: 'test-code',
+  })
+  assert.equal(profile.headers.get('Authorization'), 'Bearer new-access')
+  assert.deepEqual(crawls, [id])
+  assert.ok(store.subscribedIds().includes(id))
+  assert.deepEqual(store.getUser(id), {
+    ...previous,
+    access_token: 'new-access',
+    refresh_token: 'new-refresh',
+    name: 'Listener',
+    artists: 3,
+  })
+  assert.deepEqual(store.publishedAlbums(id), new Set(published.albumIds))
+  assert.deepEqual(store.publishedTracks(id), new Set(published.trackUris))
+})
+
+it('a late refresh response cannot overwrite a new authorization', async () => {
+  const id = 'reconnected'
+  for (const expired of [true, false]) {
+    store.subscribe(id, 'old-access', 'old-refresh')
+    respond = async config => {
+      store.subscribe(id, 'fresh-access', 'fresh-refresh')
+      if (expired) throw spotifyError(config, 400, { error: 'invalid_grant' })
+      return { data: { access_token: 'late-access', refresh_token: 'late-refresh' } }
+    }
+    assert.equal(await refresh(id), 'fresh-access')
+    assert.equal(store.getUser(id)?.refresh_token, 'fresh-refresh')
+  }
+})
+
+it('subscribing and changing guest appearances save settings without playlist work', async ({
+  mock: testMock,
+}) => {
+  const id = 'guest-settings'
+  respond = async config => respondToSignIn(config, id)
+  const emit = testMock.method(auth.emitter, 'emit')
+
+  assert.equal((await signIn('subscribe')).status, 302)
+  assert.ok(store.subscribedIds().includes(id))
+
+  for (const enabled of [false, true]) {
+    assert.equal((await signIn('toggleFeaturing')).status, 302)
+    const account = store.getUser(id)
+    assert.ok(account)
+    assert.equal(account.appears_on, enabled)
+    assert.equal(account.access_token, 'new-access')
+    assert.equal(account.refresh_token, 'new-refresh')
+  }
+  assert.equal(emit.mock.callCount(), 0)
+})
+
+it('sign-in explains Development Mode access when Spotify refuses the profile', async () => {
+  let attempts = 0
+  respond = async config => {
+    if (config.url !== 'me') return respondToSignIn(config, 'not-allowed')
+    attempts++
+    throw spotifyError(config, 403, { error: { message: 'Forbidden' } })
+  }
+  const callback = await signIn('connect')
+  assert.equal(callback.status, 403)
+  assert.match(await callback.text(), /Users Management/)
+  assert.equal(attempts, 1)
+  assert.equal(store.getUser('not-allowed'), null)
+})
+
+it('Spotify rate limits retry the original request and an exhausted app quota stops it', async () => {
+  const api = new API('access')
+  const payload = { items: [{ uri: 'spotify:track:1' }] }
+  let attempts = 0
+  respond = async config => {
+    attempts++
+    assert.equal(config.method, 'delete')
+    assert.deepEqual(JSON.parse(config.data), payload)
+    if (attempts === 1)
+      throw spotifyError(
+        config,
+        429,
+        { error: { message: 'Too many requests' } },
+        { 'retry-after': '0' }
+      )
+    return { data: { snapshot_id: 'snapshot' } }
+  }
+  const { data } = await api.delete('playlists/radar/items', { data: payload })
+  assert.equal(data.snapshot_id, 'snapshot')
+  assert.equal(attempts, 2)
+
+  attempts = 0
+  respond = async config => {
+    attempts++
+    throw spotifyError(
+      config,
+      429,
+      { error: { reason: 'QUOTA_EXCEEDED', message: 'Too many requests' } },
+      { 'retry-after': '0' }
+    )
+  }
+  await assert.rejects(api.get('me/playlists'), { status: 429, code: 'QUOTA_EXCEEDED' })
+  assert.equal(attempts, 1)
+})
+
+it('Spotify receives an accepted batch only once when its response fails', async () => {
+  const tracks: string[] = []
+  respond = async config => {
+    tracks.push(...JSON.parse(config.data).uris)
+    throw spotifyError(
+      config,
+      503,
+      { error: { message: 'Service unavailable' } },
+      { 'retry-after': '0' }
+    )
+  }
+  const uris = ['spotify:track:1']
+  const api = new API('access')
+  await assert.rejects(api.post('playlists/radar/items', { uris }), { status: 503 })
+  assert.deepEqual(tracks, uris)
+})

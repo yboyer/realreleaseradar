@@ -28,13 +28,16 @@
                 <% } %>
               </div>
             </div>
+            <% if (profile.subscribed) { %>
+              <p>Subscription active. We check for new releases every Friday.</p>
+            <% } %>
             <form class="preference" method="get" action="/toggleFeaturing">
               <button type="submit" class="switch" role="switch" aria-checked="<%= profile.includeFeaturing %>"
                 aria-describedby="featuring-hint" <%= profile.subscribed ? '' : 'disabled' %>>
                 Include featured appearances
                 <span class="track" aria-hidden="true"></span>
               </button>
-              <p id="featuring-hint"><%= profile.subscribed ? 'Changing this setting refreshes your playlist.' : 'Subscribe to change this setting.' %></p>
+              <p id="featuring-hint"><%= profile.subscribed ? 'Changes apply the next time we check for releases.' : 'Subscribe to change this setting.' %></p>
             </form>
             <form method="get" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
               <button type="submit" class="button <%= profile.subscribed ? 'secondary' : 'primary' %>">
