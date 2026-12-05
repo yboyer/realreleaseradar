@@ -1,0 +1,252 @@
+:root {
+  --paper: #f5f5f0;
+  --ink: #191b18;
+  --muted: #565c54;
+  --rule: #c8cbc2;
+  --accent: #1ed760;
+  --focus: #146436;
+  font-family: Inter, system-ui, sans-serif;
+  line-height: 1.5;
+  color: var(--ink);
+  color-scheme: light dark;
+  background: var(--paper);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #191b19;
+    --ink: #f1f3eb;
+    --muted: #b6bcb2;
+    --rule: #464c45;
+    --focus: #68e994;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  display: grid;
+  align-content: center;
+  min-height: 100svh;
+  padding: clamp(1.25rem, 5vw, 4rem);
+  margin: 0;
+}
+
+.page {
+  width: min(100%, 54rem);
+  margin-inline: auto;
+}
+
+.spread {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: center;
+  padding-block: 1rem clamp(2rem, 5vw, 3.5rem);
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: 0 0.8rem 1.6rem -0.8rem #14141466;
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(2.6rem, 6vw, 4.75rem);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.intro {
+  max-width: 32ch;
+  margin-block: 1.25rem 2rem;
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+
+button,
+a {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.button {
+  display: inline-flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.6rem 1.35rem;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 2rem;
+}
+
+.primary {
+  color: #141414;
+  background: var(--accent);
+}
+
+.primary:hover {
+  background: #45e77e;
+}
+
+.secondary,
+.logout,
+.switch {
+  background: transparent;
+}
+
+.secondary {
+  border-color: var(--muted);
+}
+
+.secondary:hover {
+  border-color: var(--ink);
+}
+
+:is(a, button):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.settings h1 {
+  font-size: clamp(2.25rem, 4.5vw, 3.25rem);
+}
+
+.profile,
+.source {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.profile {
+  margin-top: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  flex: none;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.profile p,
+.preference p,
+footer {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.preference {
+  padding-block: 0.5rem 1rem;
+  margin-block: 1.5rem;
+  border-block: 1px solid var(--rule);
+}
+
+.switch {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  font-weight: 650;
+  text-align: left;
+  border: 0;
+}
+
+.track {
+  display: flex;
+  flex: 0 0 2.5rem;
+  align-items: center;
+  height: 1.5rem;
+  padding: 2px;
+  color: var(--muted);
+  border: 2px solid currentColor;
+  border-radius: 2rem;
+}
+
+.track::before {
+  width: 1rem;
+  height: 1rem;
+  content: '';
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.switch[aria-checked='true'] .track {
+  justify-content: end;
+  color: #141414;
+  background: var(--accent);
+}
+
+.switch:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+footer {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--rule);
+}
+
+.source,
+.logout {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  color: inherit;
+  text-decoration: none;
+  border: 0;
+}
+
+:is(.source, .logout):hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (prefers-color-scheme: light) {
+  .source img {
+    filter: invert(1);
+  }
+}
+
+@media (max-width: 32rem), (max-width: 38rem) and (orientation: portrait) {
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+
+  .cover {
+    width: min(58vw, 32svh, 14rem);
+  }
+
+  .settings .cover {
+    width: 5rem;
+  }
+}

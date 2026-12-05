@@ -4,10 +4,9 @@
   "private": true,
   "description": "",
   "scripts": {
-    "build": "pnpm --filter frontend build",
-    "dev:build": "pnpm --filter frontend dev:build",
     "start": "pnpm --filter backend start",
-    "lint": "biome check --write --error-on-warnings . && pnpm --filter frontend typecheck"
+    "lint": "biome check --write --error-on-warnings .",
+    "test": "node --test"
   },
   "keywords": [],
   "author": {
