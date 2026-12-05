@@ -28,4 +28,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: yboyer/actions/trivy-scan@7e542c95d3d056d5baa1340ce8f7a71481187333 # v1.8.0
+      - uses: yboyer/actions/trivy-scan@f4c94b59b926a3d9a3ecf90be642ec0721bd005b # v1.9.1
