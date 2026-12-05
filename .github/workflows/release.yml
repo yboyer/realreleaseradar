@@ -23,7 +23,7 @@ jobs:
         with:
           node-version-file: '.node-version'
       - id: release
-        uses: yboyer/actions/semantic-release@7e542c95d3d056d5baa1340ce8f7a71481187333 # v1.8.0
+        uses: yboyer/actions/semantic-release@f4c94b59b926a3d9a3ecf90be642ec0721bd005b # v1.9.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -46,7 +46,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: 🐳 Build and publish
-        uses: yboyer/actions/docker-publish@7e542c95d3d056d5baa1340ce8f7a71481187333 # v1.8.0
+        uses: yboyer/actions/docker-publish@f4c94b59b926a3d9a3ecf90be642ec0721bd005b # v1.9.1
         with:
           image: ghcr.io/yboyer/realreleaseradar
           dockerfile: Dockerfile
