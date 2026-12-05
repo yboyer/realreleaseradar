@@ -42,9 +42,10 @@ function createSpotify(trackUris: string[]) {
     cover: null as { type: unknown; data: string } | null,
     addedBatchSizes: [] as number[],
     removedBatchSizes: [] as number[],
+    albumPageOffsets: [] as number[],
     online: true,
     releaseAlbum(id: string, uris: string[], group = 'single') {
-      albums.push({
+      albums.unshift({
         id,
         artists,
         album_group: group,
@@ -84,6 +85,7 @@ function createSpotify(trackUris: string[]) {
         case 'GET /v1/me/following':
           return { data: { artists: { items: [{ id: 'artist' }], total: 1, cursors: {} } } }
         case 'GET /v1/artists/artist/albums': {
+          spotify.albumPageOffsets.push(Number(url.searchParams.get('offset')))
           const groups = (url.searchParams.get('include_groups') ?? '').split(',')
           return page(
             albums
@@ -168,16 +170,27 @@ function createSpotify(trackUris: string[]) {
     spotify.releaseAlbum(`single-${index}`, [uri])
   }
   const host = { id: 'host' }
+  const firstDay = new Date(releaseDate)
+  firstDay.setUTCDate(firstDay.getUTCDate() - 14)
   albums.push({
     id: 'compilation',
     album_group: 'appears_on',
     artists: [host],
-    release_date: releaseDate,
+    release_date: firstDay.toISOString().slice(0, 10),
     tracks: [
       ...trackUris.slice(10, -1).map(uri => ({ uri, artists: [host] })),
       { uri: trackUris.at(-1), artists: [host, ...artists] },
     ],
   })
+  for (let index = 0; index < 10; index++) {
+    albums.push({
+      id: `old-album-${index}`,
+      album_group: 'album',
+      artists,
+      release_date: '2000-01-01',
+      tracks: [],
+    })
+  }
   return spotify
 }
 
@@ -219,6 +232,7 @@ it('retrying a partial playlist update publishes every expected track exactly on
   store.subscribe('listener', 'test-token', 'test-refresh-token')
 
   await updatePlaylist('listener')
+  assert.deepEqual(spotify.albumPageOffsets, [0, 10])
   assert.ok(spotify.cover)
   assert.equal(spotify.cover.type, 'image/jpeg')
   assert.ok(spotify.cover.data.startsWith('/9j/'))

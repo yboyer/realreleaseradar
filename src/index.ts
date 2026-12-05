@@ -82,7 +82,11 @@ class SpotifyCrawler {
 
     for (const [index, artist] of artists.entries()) {
       this.log(`Artist ${index + 1}/${artists.length}`)
-      const albums = await this.request.getArtistAlbums(artist, this.includeFeaturing)
+      const albums = await this.request.getArtistAlbums(
+        artist,
+        this.includeFeaturing,
+        this.fromDate
+      )
       for (const album of albums) {
         if (
           checkedAlbums.has(album.id) ||

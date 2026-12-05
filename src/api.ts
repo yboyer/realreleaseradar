@@ -85,13 +85,20 @@ export default class API {
     return this.request.get
   }
 
-  async getCatalogItems<T>(path: string, params: Record<string, string>) {
+  private async getCatalogItems<T>(
+    path: string,
+    params: Record<string, string>,
+    shouldStop?: (item: T) => boolean
+  ) {
     const items: T[] = []
     let query = new URLSearchParams({ ...params, market: 'FR', offset: '0' })
     try {
       while (true) {
         const { data } = await this.get<Page<T>>(`${path}?${query}`)
-        items.push(...data.items)
+        for (const item of data.items) {
+          if (shouldStop?.(item)) return items
+          items.push(item)
+        }
         if (!data.next) return items
         query = new URL(data.next, this.request.defaults.baseURL).searchParams
       }
@@ -101,13 +108,18 @@ export default class API {
     }
   }
 
-  getArtistAlbums(artistId: string, includeFeaturing: boolean) {
-    return this.getCatalogItems<Album>(`artists/${artistId}/albums`, {
-      include_groups: includeFeaturing
-        ? 'single,album,compilation,appears_on'
-        : 'single,album,compilation',
-      limit: '10',
-    })
+  getArtistAlbums(artistId: string, includeFeaturing: boolean, fromDate: number) {
+    return this.getCatalogItems<Album>(
+      `artists/${artistId}/albums`,
+      {
+        include_groups: includeFeaturing
+          ? 'single,album,compilation,appears_on'
+          : 'single,album,compilation',
+        limit: '10',
+      },
+      // Artist albums are ordered from newest to oldest across pages.
+      album => Date.parse(album.release_date ?? '') < fromDate
+    )
   }
 
   getAlbumTracks(albumId: string) {
