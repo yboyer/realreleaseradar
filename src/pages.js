@@ -54,7 +54,7 @@ function mountPages(app) {
   })
 
   app.get('/playlist-cover.jpg', (_req, res) => {
-    res.sendFile('large.jpg', { root: path.join(__dirname, '../../.github') })
+    res.sendFile('large.jpg', { root: path.join(__dirname, '../.github') })
   })
   app.use(express.static(path.join(__dirname, 'public')))
 }

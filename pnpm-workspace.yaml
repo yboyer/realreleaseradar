@@ -1,6 +1,3 @@
-packages:
-  - apps/backend
-
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - '@yboyer/config@2.4.0'

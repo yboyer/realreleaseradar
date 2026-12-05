@@ -3,7 +3,7 @@
   "extends": ["@yboyer/config/biome.json"],
   "overrides": [
     {
-      "includes": ["apps/backend/**/*.js"],
+      "includes": ["src/**/*.js"],
       "linter": {
         "rules": {
           "suspicious": {

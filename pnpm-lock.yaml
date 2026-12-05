@@ -187,15 +187,6 @@ overrides:
 importers:
 
   .:
-    devDependencies:
-      '@biomejs/biome':
-        specifier: 2.6.9
-        version: 2.6.9
-      '@yboyer/config':
-        specifier: 2.4.1
-        version: 2.4.1(@biomejs/biome@2.6.9)(eslint@10.15.0)(typescript@6.0.3)
-
-  apps/backend:
     dependencies:
       '@seald-io/nedb':
         specifier: 4.1.2
@@ -221,6 +212,13 @@ importers:
       morgan:
         specifier: 1.12.1
         version: 1.12.1
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 2.6.9
+        version: 2.6.9
+      '@yboyer/config':
+        specifier: 2.4.1
+        version: 2.4.1(@biomejs/biome@2.6.9)(eslint@10.15.0)(typescript@6.0.3)
 
 packages:
 

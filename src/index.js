@@ -201,7 +201,7 @@ class SpotifyCrawler {
 
     // Set image
     try {
-      const filepath = path.join(__dirname, '../../.github/large.jpg')
+      const filepath = path.join(__dirname, '../.github/large.jpg')
       const img = await fs.readFile(filepath, { encoding: 'base64' })
       await this.request.put(`users/${this.username}/playlists/${playlistId}/images`, img, {
         headers: {

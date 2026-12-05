@@ -46,29 +46,34 @@ docker run --name releaseradar \
 
 ## Development
 
-- `apps/backend/`: Express server, Spotify crawler, configuration and local data.
-- `apps/backend/views/`: EJS templates rendered by Express.
-- `apps/backend/public/`: styles and icons served directly by Express.
-- Root: workspace scripts, shared tooling, lockfile and Docker build.
+- `src/`: Express server, Spotify crawler, configuration and local data.
+- `src/views/`: EJS templates rendered by Express.
+- `src/public/`: styles and icons served directly by Express.
+- Root: package manifest, scripts, lockfile and Docker build.
 
 Install the Node.js version from `.node-version` and pnpm from the `packageManager`
-field in `package.json`. Install the workspace dependencies from the repository root.
+field in `package.json`. Install the dependencies from the repository root.
 
 ```shell
 pnpm install --frozen-lockfile
 ```
 
-Copy the environment template into the backend workspace:
+If you are upgrading a local installation from the `apps/backend/` layout,
+stop the application first. Move your existing `apps/backend/.env` to `.env`
+and any `apps/backend/users/dbs/` directory to `src/users/dbs/` before restarting.
+Docker installations can keep using the volume mount in the setup example above.
+
+For a new local installation, copy the environment template.
 
 ```shell
-cp apps/backend/.env.template apps/backend/.env
+cp .env.template .env
 ```
 
-Fill in `CLIENT_ID` and `CLIENT_SECRET` in `apps/backend/.env` using your Spotify app credentials.
+Fill in `CLIENT_ID` and `CLIENT_SECRET` in `.env` using your Spotify app credentials.
 
 Register the same redirect URI in your Spotify app settings. Environment variables
-and defaults are defined in `apps/backend/config.js`. Keep `apps/backend/.env` and the persistent user data
-in `apps/backend/users/dbs/` out of commits.
+and defaults are defined in `src/config.js`. Keep `.env` and the persistent user data
+in `src/users/dbs/` out of commits.
 
 Start the application from the repository root.
 
