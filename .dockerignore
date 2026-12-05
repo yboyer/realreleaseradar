@@ -2,7 +2,7 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
-!apps/**
+!src/**
 !.github/large.jpg
 
 **/node_modules

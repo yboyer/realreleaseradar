@@ -20,7 +20,7 @@ jobs:
           cache: true
       - run: pnpm i --frozen-lockfile
       - run: pnpm lint
-      - run: pnpm build
+      - run: pnpm test
 
   docker-build:
     runs-on: ubuntu-latest

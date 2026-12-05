@@ -1,6 +1,6 @@
 node_modules/
-apps/backend/users/*
-!apps/backend/users/db.js
+/apps/backend/users/
+/src/users/dbs/
 .env
 static/
 dist/

@@ -1,5 +1,4 @@
 const crypto = require('node:crypto')
-const path = require('node:path')
 const express = require('express')
 const morgan = require('morgan')
 const axios = require('axios')
@@ -9,6 +8,7 @@ const EventEmitter = require('node:events')
 const usersDb = require('./users/db')
 const config = require('./config')
 const API = require('./api')
+const { mountPages, setProfileCookie } = require('./pages')
 
 const stateKey = 'spotify_auth_state'
 const actionKey = 'rrr_action'
@@ -80,25 +80,7 @@ app.emitter = new EventEmitter()
 
 async function setCookieAndSend(res, userId) {
   const dbUser = await usersDb.findOneAsync({ _id: userId }).catch(() => {})
-  res.cookie(
-    'user',
-    dbUser
-      ? Buffer.from(
-          JSON.stringify({
-            name: dbUser.name,
-            image: dbUser.image,
-            subscribed: dbUser.subscribed,
-            artists: dbUser.artists,
-            includeFeaturing: dbUser.appears_on,
-          })
-        ).toString('base64')
-      : '',
-    {
-      sameSite: true,
-      maxAge: 10_000,
-      secure: config.isProduction,
-    }
-  )
+  setProfileCookie(res, dbUser, config.isProduction)
   res.redirect('/')
 }
 
@@ -247,7 +229,7 @@ app.get('/ask', (_req, res) => {
   res.redirect(config.DISCUSSION)
 })
 
-app.use(express.static(path.join(__dirname, 'static')))
+mountPages(app)
 
 app.get('/{*splat}', (_req, res) => {
   res.redirect('/')

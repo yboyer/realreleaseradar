@@ -3,11 +3,11 @@
   "version": "1.14.9",
   "private": true,
   "description": "",
+  "main": "src/index.js",
   "scripts": {
-    "build": "pnpm --filter frontend build",
-    "dev:build": "pnpm --filter frontend dev:build",
-    "start": "pnpm --filter backend start",
-    "lint": "biome check --write --error-on-warnings . && pnpm --filter frontend typecheck"
+    "start": "NODE_ENV=development node --env-file=.env src/index.js",
+    "lint": "biome check --write --error-on-warnings .",
+    "test": "node --test"
   },
   "keywords": [],
   "author": {
@@ -15,6 +15,16 @@
     "url": "https://yoannboyer.com"
   },
   "license": "MIT",
+  "dependencies": {
+    "@seald-io/nedb": "4.1.2",
+    "axios": "1.21.1",
+    "cookie-parser": "1.4.7",
+    "cron": "4.4.2",
+    "ejs": "7.0.2",
+    "envalid": "9.0.0",
+    "express": "5.3.0",
+    "morgan": "1.12.1"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@yboyer/config": "2.4.1"

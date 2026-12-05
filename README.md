@@ -14,7 +14,7 @@
 
 ### Setup
 
-1. Go to [https://developer.spotify.com/my-applications/](https://developer.spotify.com/my-applications/)
+1. Go to [https://developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
 2. Create an app
 3. Get the client id and the client secret
 4. Set your redirect url _([https://your.base.url/callback](https://your.base.url/callback) -> the `/callback` is important)_
@@ -38,60 +38,47 @@ docker run --name releaseradar \
 
 ## Development
 
-- `apps/backend/`: Express server, Spotify crawler, configuration and local data.
-- `apps/frontend/`: Vue application and frontend build.
-- Root: workspace scripts, shared tooling, lockfile and Docker build.
+- `src/`: Express server, Spotify crawler, configuration and local data.
+- `src/views/`: EJS templates rendered by Express.
+- `src/public/`: styles and icons served directly by Express.
+- Root: package manifest, scripts, lockfile and Docker build.
 
 Install the Node.js version from `.node-version` and pnpm from the `packageManager`
-field in `package.json`. Both applications use pnpm workspaces and the shared
-`pnpm-lock.yaml`:
+field in `package.json`. Install the dependencies from the repository root.
 
 ```shell
 pnpm install --frozen-lockfile
 ```
 
-Copy the environment template into the backend workspace:
+If you are upgrading a local installation from the `apps/backend/` layout,
+stop the application first. Move your existing `apps/backend/.env` to `.env`
+and any `apps/backend/users/dbs/` directory to `src/users/dbs/` before restarting.
+Docker installations can keep using the volume mount in the setup example above.
+
+For a new local installation, copy the environment template.
 
 ```shell
-cp apps/backend/.env.template apps/backend/.env
+cp .env.example .env
 ```
 
-Fill in `CLIENT_ID` and `CLIENT_SECRET` in `apps/backend/.env` using your Spotify app credentials.
+Fill in `CLIENT_ID` and `CLIENT_SECRET` in `.env` using your Spotify app credentials.
 
 Register the same redirect URI in your Spotify app settings. Environment variables
-and defaults are defined in `apps/backend/config.js`. Keep `apps/backend/.env` and the persistent user data
-in `apps/backend/users/dbs/` out of commits.
+and defaults are defined in `src/config.js`. Keep `.env` and the persistent user data
+in `src/users/dbs/` out of commits.
 
-For local development with Spotify authentication, run these commands in two
-terminals from the repository root:
+Start the application from the repository root.
 
 ```shell
-# Terminal 1: start the backend using .env
 pnpm start
 ```
 
-```shell
-# Terminal 2: build the frontend and rebuild on changes
-pnpm dev:build
-```
+Open `http://localhost:3000`. Express renders the pages on request. Reload the
+page after editing a template or stylesheet. Automatic Friday updates run only
+when `NODE_ENV=production`. `pnpm start` uses development mode.
 
-Once the frontend build completes, open `http://localhost:3000`. Express serves the
-generated files in `apps/backend/static/`. Automatic Friday updates run only when
-`NODE_ENV=production`; `pnpm start` uses development mode.
-
-To run the frontend Vite development server independently, use `pnpm dev` from
-`apps/frontend/`. It has no backend proxy configured, so use the setup above for Spotify
-authentication and backend routes.
-
-From the repository root, run `pnpm lint` to apply Biome formatting and safe fixes,
-check code rules, and check Vue types.
-Use `pnpm --filter frontend lint` to check only the frontend.
-`pnpm --filter frontend typecheck` runs `vue-tsc --noEmit`.
-There are currently no test files.
-
-Run `pnpm build` to build into `apps/frontend/dist/`.
-`pnpm dev:build` watches changes and builds into `apps/backend/static/`.
-These commands use standalone Vite.
+Run `pnpm lint` to apply Biome formatting and safe fixes. Run `pnpm test` to
+check the pages with sample profiles. These tests run without Spotify credentials.
 
 ## License
 
