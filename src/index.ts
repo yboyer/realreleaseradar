@@ -21,7 +21,7 @@ interface Playlist {
   public: boolean
 }
 
-type CrawlAction = 'crawl' | 'reset' | 'delete'
+type CrawlAction = 'crawl' | 'reset'
 
 class SpotifyCrawler {
   readonly username: string
@@ -48,7 +48,7 @@ class SpotifyCrawler {
   }
 
   async init(user: User, signal: AbortSignal) {
-    const token = await refresh(this.username)
+    const token = await refresh(this.username, signal)
     this.includeFeaturing = includesGuestAppearances(user)
     this.playlistId = user.playlistId
     this.request = new API(token, signal)
@@ -262,8 +262,6 @@ const updatePlaylist = async (
   const crawler = new SpotifyCrawler(user, nbDays)
   const process = performance.now()
   try {
-    // Removing the user in the unsubscribe route also deletes their history.
-    if (action === 'delete') return true
     const account = usersDb.getUser(user)
     if (!account) {
       crawler.log(`User ${user} not found`)
@@ -321,24 +319,30 @@ const updatePlaylist = async (
   return true
 }
 
-const userJobs = new Map<string, { action: CrawlAction; done: Promise<boolean> }>()
+const userJobs = new Map<string, { controllers: Set<AbortController>; done: Promise<boolean> }>()
 const crawl = (user: string, nbDays?: number, action: CrawlAction = 'crawl') => {
   const previous = userJobs.get(user)
-  if (previous && action === 'crawl' && previous.action !== 'delete') return previous.done
+  if (previous && action === 'crawl' && previous.controllers.size) return previous.done
+
+  const controllers = previous?.controllers ?? new Set<AbortController>()
+  const controller = new AbortController()
+  controllers.add(controller)
 
   const run = async () => {
-    const job: PlaylistJob = { phase: 'searching', controller: new AbortController() }
+    if (controller.signal.aborted) return false
+    const job: PlaylistJob = { phase: 'searching', controller }
     activeJobs.set(user, job)
     try {
       return await updatePlaylist(user, nbDays, action, job)
     } finally {
+      controllers.delete(controller)
       activeJobs.delete(user)
     }
   }
   const done = (previous?.done ?? Promise.resolve()).then(run, run).finally(() => {
     if (userJobs.get(user)?.done === done) userJobs.delete(user)
   })
-  userJobs.set(user, { action, done })
+  userJobs.set(user, { controllers, done })
   return done
 }
 
@@ -357,7 +361,12 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 auth.emitter.on('crawl', crawl)
-auth.emitter.on('delete', id => crawl(id, undefined, 'delete'))
+auth.emitter.on('delete', id => {
+  const queue = userJobs.get(id)
+  if (!queue) return
+  for (const controller of queue.controllers) controller.abort()
+  queue.controllers.clear()
+})
 auth.emitter.on('reset', (id, nbDays) => crawl(id, nbDays, 'reset'))
 
 auth.listen(3000, () => console.log(`Listening with admin key "${config.ADMIN_KEY}"...`))

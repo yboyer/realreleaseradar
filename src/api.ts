@@ -25,6 +25,7 @@ import { setTimeout } from 'node:timers/promises'
 
 const MAX_RETRIES = 20
 const DEFAULT_TIMEOUT = 3e3
+export const SPOTIFY_REQUEST_TIMEOUT_MS = 30_000
 
 export class ApiError extends Error {
   name = 'ApiError'
@@ -47,17 +48,13 @@ export default class API {
 
   constructor(token: string | null, signal?: AbortSignal) {
     this.request = axios.create({
+      signal,
+      timeout: SPOTIFY_REQUEST_TIMEOUT_MS,
       baseURL: 'https://api.spotify.com/v1/',
       headers: {
         Authorization: `Bearer ${token}`,
       },
     })
-    if (signal) {
-      this.request.interceptors.request.use(config => {
-        signal.throwIfAborted()
-        return config
-      })
-    }
     this.request.interceptors.response.use(undefined, async (err: SpotifyError) => {
       const error = new ApiError(err)
       const config = err.config as RetryConfig | undefined

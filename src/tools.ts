@@ -1,6 +1,7 @@
 import type { AxiosError, AxiosResponse } from 'axios'
 import axios from 'axios'
 
+import { SPOTIFY_REQUEST_TIMEOUT_MS } from './api.ts'
 import config from './config.ts'
 import usersDb from './users/db.ts'
 
@@ -17,12 +18,15 @@ async function requestTokens(
   parameters: Extract<TokenRequest, { grant_type: 'authorization_code' }>
 ): Promise<Required<Tokens>>
 async function requestTokens(
-  parameters: Extract<TokenRequest, { grant_type: 'refresh_token' }>
+  parameters: Extract<TokenRequest, { grant_type: 'refresh_token' }>,
+  signal?: AbortSignal
 ): Promise<Tokens>
-async function requestTokens(parameters: TokenRequest): Promise<Tokens> {
+async function requestTokens(parameters: TokenRequest, signal?: AbortSignal): Promise<Tokens> {
   let response: AxiosResponse<Tokens>
   try {
     response = await axios.post<Tokens>('https://accounts.spotify.com/api/token', parameters, {
+      signal,
+      timeout: SPOTIFY_REQUEST_TIMEOUT_MS,
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         Authorization: `Basic ${Buffer.from(`${config.CLIENT_ID}:${config.CLIENT_SECRET}`).toString('base64')}`,
@@ -46,14 +50,17 @@ async function requestTokens(parameters: TokenRequest): Promise<Tokens> {
   return data
 }
 
-async function refresh(id: string) {
+async function refresh(id: string, signal?: AbortSignal) {
   const refreshToken = usersDb.getUser(id)?.refresh_token
   if (refreshToken) {
     try {
-      const tokens = await requestTokens({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-      })
+      const tokens = await requestTokens(
+        {
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken,
+        },
+        signal
+      )
       if (
         usersDb.updateTokens(
           id,

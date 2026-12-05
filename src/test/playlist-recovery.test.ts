@@ -228,7 +228,8 @@ it('retrying a partial playlist update publishes every expected track exactly on
   mock.method(express.application, 'listen', () => {})
   mock.method(CronJob, 'from', () => {})
   await import('../index.ts')
-  const [updatePlaylist] = (await import('../auth.ts')).default.emitter.listeners('crawl')
+  const { emitter } = (await import('../auth.ts')).default
+  const [updatePlaylist] = emitter.listeners('crawl')
   store.subscribe('listener', 'test-token', 'test-refresh-token')
 
   await updatePlaylist('listener')
@@ -259,4 +260,31 @@ it('retrying a partial playlist update publishes every expected track exactly on
   assert.deepEqual(spotify.addedBatchSizes, [100, 1, 1])
   assert.deepEqual(spotify.removedBatchSizes, [100, 1])
   assert.equal(store.getUser('listener')?.playlistId, 'radar')
+
+  // Unsubscribe while Spotify is processing a write, with a reset already queued.
+  const started = Promise.withResolvers<void>()
+  const originalAdapter = spotify.adapter
+  const adapter = mock.method(spotify, 'adapter', async (config: InternalAxiosRequestConfig) => {
+    assert.ok(config.timeout && config.timeout > 0)
+    if (config.method === 'delete') {
+      const signal = config.signal as AbortSignal
+      started.resolve()
+      await new Promise<void>(resolve =>
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      )
+      signal.throwIfAborted()
+    }
+    return originalAdapter(config)
+  })
+  const running = updatePlaylist('listener')
+  await started.promise
+  const [reset] = emitter.listeners('reset')
+  const queued = reset('listener')
+  store.removeUser('listener')
+  const requestsAtDeletion = adapter.mock.callCount()
+  emitter.emit('delete', 'listener')
+  await Promise.all([running, queued])
+  assert.equal(adapter.mock.callCount(), requestsAtDeletion)
+  assert.deepEqual(spotify.tracks, [nextTrack])
+  assert.equal(store.getUser('listener'), null)
 })
