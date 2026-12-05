@@ -205,6 +205,9 @@ footer {
 
 .switch[aria-checked='true'] .track {
   justify-content: end;
+}
+
+.switch[aria-checked='true']:enabled .track {
   color: #141414;
   background: var(--accent);
 }

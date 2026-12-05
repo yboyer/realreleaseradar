@@ -45,8 +45,8 @@
             </form>
             <script src="/playlist-status.js" defer></script>
             <form method="get" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
-              <button type="submit" class="button <%= profile.subscribed ? 'secondary' : 'primary' %>">
-                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Subscribe to playlist' %>
+              <button type="submit" class="button secondary">
+                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates' %>
               </button>
             </form>
           <% } else { %>
