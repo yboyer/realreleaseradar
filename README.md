@@ -12,6 +12,14 @@
 
 ## Usage
 
+<p align="center">
+  <img
+    width="800"
+    src=".github/playlist-settings-dark.png"
+    alt="Playlist settings in dark mode with featured appearances enabled"
+  />
+</p>
+
 ### Setup
 
 1. Go to [https://developer.spotify.com/my-applications/](https://developer.spotify.com/my-applications/)
