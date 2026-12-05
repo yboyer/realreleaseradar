@@ -22,7 +22,7 @@
 
 ### Setup
 
-1. Go to [https://developer.spotify.com/my-applications/](https://developer.spotify.com/my-applications/)
+1. Go to [https://developer.spotify.com/dashboard](https://developer.spotify.com/dashboard)
 2. Create an app
 3. Get the client id and the client secret
 4. Set your redirect url _([https://your.base.url/callback](https://your.base.url/callback) -> the `/callback` is important)_
@@ -66,7 +66,7 @@ Docker installations can keep using the volume mount in the setup example above.
 For a new local installation, copy the environment template.
 
 ```shell
-cp .env.template .env
+cp .env.example .env
 ```
 
 Fill in `CLIENT_ID` and `CLIENT_SECRET` in `.env` using your Spotify app credentials.
