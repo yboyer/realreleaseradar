@@ -1,6 +1,6 @@
 {
   "name": "realeaseradar",
-  "version": "1.14.9",
+  "version": "1.15.0",
   "private": true,
   "description": "",
   "main": "src/index.ts",
