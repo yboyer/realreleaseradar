@@ -3,11 +3,12 @@
   "version": "1.14.9",
   "private": true,
   "description": "",
-  "main": "src/index.js",
+  "main": "src/index.ts",
   "scripts": {
-    "start": "NODE_ENV=development node --env-file=.env src/index.js",
+    "start": "NODE_ENV=development node --env-file=.env src/index.ts",
     "lint": "biome check --write --error-on-warnings .",
-    "test": "node --test"
+    "test": "node --experimental-test-module-mocks --test",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": {
@@ -16,7 +17,6 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@seald-io/nedb": "4.1.2",
     "axios": "1.21.1",
     "cookie-parser": "1.4.7",
     "cron": "4.4.2",
@@ -27,7 +27,13 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@yboyer/config": "2.4.1"
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/morgan": "1.9.10",
+    "@types/node": "26.6.11",
+    "@yboyer/config": "2.4.1",
+    "typescript": "6.0.3"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.26.0",
+  "type": "module"
 }

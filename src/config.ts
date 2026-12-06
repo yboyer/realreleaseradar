@@ -1,12 +1,13 @@
-const crypto = require('node:crypto')
-const { cleanEnv, str, url } = require('envalid')
+import crypto from 'node:crypto'
 
-module.exports = cleanEnv(process.env, {
+import { cleanEnv, str, url } from 'envalid'
+
+export default cleanEnv(process.env, {
   NODE_ENV: str({ default: 'development' }),
   CLIENT_ID: str(),
   CLIENT_SECRET: str(),
   REDIRECT_URI: url({
-    devDefault: 'http://localhost:3000/callback',
+    devDefault: 'http://127.0.0.1:3000/callback',
   }),
   DISCUSSION: str({ default: '' }),
   ADMIN_KEY: str({ default: crypto.randomBytes(4).toString('hex') }),

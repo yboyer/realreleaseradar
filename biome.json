@@ -3,11 +3,21 @@
   "extends": ["@yboyer/config/biome.json"],
   "overrides": [
     {
-      "includes": ["src/**/*.js"],
+      "includes": ["src/**/*.ts"],
       "linter": {
         "rules": {
           "suspicious": {
             "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/test/spotify-compatibility.test.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noMisplacedAssertion": "off"
           }
         }
       }

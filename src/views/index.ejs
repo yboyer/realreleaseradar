@@ -28,17 +28,25 @@
                 <% } %>
               </div>
             </div>
+            <% if (profile.subscribed) { %>
+              <p>Subscription active. We check for new releases every Friday.</p>
+            <% } %>
             <form class="preference" method="get" action="/toggleFeaturing">
               <button type="submit" class="switch" role="switch" aria-checked="<%= profile.includeFeaturing %>"
                 aria-describedby="featuring-hint" <%= profile.subscribed ? '' : 'disabled' %>>
                 Include featured appearances
                 <span class="track" aria-hidden="true"></span>
               </button>
-              <p id="featuring-hint"><%= profile.subscribed ? 'Changing this setting refreshes your playlist.' : 'Subscribe to change this setting.' %></p>
+              <p id="featuring-hint"><%= profile.subscribed ? 'Changes apply the next time we check for releases.' : 'Subscribe to change this setting.' %></p>
             </form>
+            <% const labels = { idle: 'Create now', searching: 'Cancel', cancelling: 'Cancelling…', updating: 'Updating…' } %>
+            <form class="create-now" method="post" action="<%= phase === 'searching' ? '/cancel' : '/createNow' %>" data-labels="<%= JSON.stringify(labels) %>">
+              <button type="submit" class="button <%= profile.subscribed ? 'primary' : 'secondary' %>" <%= ['updating', 'cancelling'].includes(phase) ? 'disabled' : '' %>><span aria-live="polite"><%= labels[phase] %></span></button>
+            </form>
+            <script src="/playlist-status.js" defer></script>
             <form method="get" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
               <button type="submit" class="button <%= profile.subscribed ? 'secondary' : 'primary' %>">
-                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Subscribe to playlist' %>
+                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates' %>
               </button>
             </form>
           <% } else { %>

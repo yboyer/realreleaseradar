@@ -1,34 +1,41 @@
-const assert = require('node:assert/strict')
-const { once } = require('node:events')
-const { after, before, test } = require('node:test')
-const cookieParser = require('cookie-parser')
-const express = require('express')
-const { mountPages, setProfileCookie } = require('./pages')
+import type { Server } from 'node:http'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { after, before, test as it } from 'node:test'
 
-let server
-let origin
+import cookieParser from 'cookie-parser'
+import express from 'express'
+
+import { mountPages, setProfileCookie } from './pages.ts'
+import { activeJobs } from './playlist-job.ts'
+
+let server: Server
+let origin: string
 
 before(async () => {
   const app = express()
-  app.use(cookieParser())
+  app.use(cookieParser('test-secret'))
   app.get('/callback', (_req, res) => {
     setProfileCookie(res, { name: 'Chloé', subscribed: true, appears_on: true }, true)
+    res.cookie('playlistAccount', 'listener', { signed: true })
     res.redirect('/')
   })
   mountPages(app)
   server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  origin = `http://127.0.0.1:${server.address().port}`
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Expected a TCP server address')
+  origin = `http://127.0.0.1:${address.port}`
 })
 
-after(() => new Promise(resolve => server.close(resolve)))
+after(() => new Promise<void>(resolve => server.close(() => resolve())))
 
-function profileCookie(profile) {
+function profileCookie(profile: unknown) {
   const encoded = Buffer.from(JSON.stringify(profile)).toString('base64')
   return `user=${encodeURIComponent(encoded)}`
 }
 
-test('shows Spotify Connect without a valid profile', async () => {
+it('shows Spotify Connect without a valid profile', async () => {
   for (const cookie of ['', 'user=invalid', profileCookie(null), profileCookie([])]) {
     const response = await fetch(origin, { headers: { cookie } })
     assert.equal(response.status, 200)
@@ -38,9 +45,10 @@ test('shows Spotify Connect without a valid profile', async () => {
   }
 })
 
-test('sets a profile cookie that can accompany the redirect back from Spotify', async () => {
+it('sets a profile cookie that can accompany the redirect back from Spotify', async () => {
   const response = await fetch(`${origin}/callback`, { redirect: 'manual' })
   const cookie = response.headers.get('set-cookie')
+  assert.ok(cookie)
   assert.match(cookie, /SameSite=Lax/)
   assert.match(cookie, /HttpOnly/)
   assert.match(cookie, /Secure/)
@@ -50,7 +58,7 @@ test('sets a profile cookie that can accompany the redirect back from Spotify', 
   assert.match(html, /role="switch" aria-checked="true"/)
 })
 
-test('renders settings from an existing Spotify profile cookie', async () => {
+it('renders settings from an existing Spotify profile cookie', async () => {
   const cookie = profileCookie({
     name: 'Chloé & Zoë',
     image: 'https://i.scdn.co/image/example',
@@ -69,7 +77,7 @@ test('renders settings from an existing Spotify profile cookie', async () => {
   assert.match(html, /method="post" action="\/logout"/)
 })
 
-test('keeps the switch disabled before subscribing and handles missing profile fields', async () => {
+it('keeps the switch disabled before subscribing and handles missing profile fields', async () => {
   const cookie = profileCookie({ artists: 0 })
   const html = await (await fetch(origin, { headers: { cookie } })).text()
   assert.match(html, /0 followed artists</)
@@ -78,7 +86,7 @@ test('keeps the switch disabled before subscribing and handles missing profile f
   assert.match(html, /action="\/subscribe"/)
 })
 
-test('logs out by clearing the display cookie and returning to the connect screen', async () => {
+it('logs out by clearing the display cookie and returning to the connect screen', async () => {
   const response = await fetch(`${origin}/logout`, {
     method: 'POST',
     headers: { cookie: profileCookie({ name: 'Lee' }) },
@@ -87,12 +95,13 @@ test('logs out by clearing the display cookie and returning to the connect scree
   assert.equal(response.status, 303)
   assert.equal(response.headers.get('location'), '/')
   const cookie = response.headers.get('set-cookie')
+  assert.ok(cookie)
   assert.match(cookie, /^user=; Path=\/; Expires=/)
   const home = await fetch(origin, { headers: { cookie: cookie.split(';')[0] } })
   assert.match(await home.text(), /href="\/connect"/)
 })
 
-test('serves the stylesheet, artwork and icons directly', async () => {
+it('serves the stylesheet, artwork and icons directly', async () => {
   for (const [file, type] of [
     ['style.css', 'text/css'],
     ['playlist-cover.jpg', 'image/jpeg'],
@@ -102,6 +111,38 @@ test('serves the stylesheet, artwork and icons directly', async () => {
   ]) {
     const response = await fetch(`${origin}/${file}`, { method: 'HEAD' })
     assert.equal(response.status, 200, file)
-    assert.equal(response.headers.get('content-type').split(';')[0], type, file)
+    assert.equal(response.headers.get('content-type')?.split(';')[0], type, file)
+  }
+})
+
+it('only cancels a search for the authenticated account', async () => {
+  const response = await fetch(`${origin}/callback`, { redirect: 'manual' })
+  const cookie = response.headers
+    .getSetCookie()
+    .map(value => value.split(';')[0])
+    .join('; ')
+  const controller = new AbortController()
+  activeJobs.set('listener', { phase: 'searching', controller })
+  const cancel = (accountCookie: string) =>
+    fetch(`${origin}/cancel`, {
+      method: 'POST',
+      headers: { cookie: accountCookie },
+      redirect: 'manual',
+    })
+  try {
+    await cancel('playlistAccount=listener')
+    assert.equal(controller.signal.aborted, false)
+    const page = await fetch(origin, { headers: { cookie } })
+    assert.match(await page.text(), /action="\/cancel"/)
+    await cancel(cookie)
+    assert.equal(controller.signal.aborted, true)
+    const publication = new AbortController()
+    activeJobs.set('listener', { phase: 'updating', controller: publication })
+    await cancel(cookie)
+    assert.equal(publication.signal.aborted, false)
+    const status = await fetch(`${origin}/playlist-status`, { headers: { cookie } })
+    assert.deepEqual(await status.json(), { phase: 'updating' })
+  } finally {
+    activeJobs.delete('listener')
   }
 })
