@@ -5,14 +5,14 @@ COPY package.json /tmp/
 COPY pnpm-lock.yaml pnpm-workspace.yaml /app/
 RUN jq 'del(.version)' < /tmp/package.json > /app/package.json
 
-FROM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS production-deps
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS production-deps
 WORKDIR /app
 RUN apk --no-cache add python3 make build-base
 COPY --from=deps /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/
 RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 RUN pnpm install --prod --frozen-lockfile --ignore-scripts
 
-FROM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
 EXPOSE 3000
 ENV NODE_ENV=production
 WORKDIR /app
