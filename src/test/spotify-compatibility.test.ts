@@ -10,6 +10,7 @@ import openStore from '../storage.ts'
 
 // Use the development configuration and a fake Spotify transport in this test process.
 process.env.NODE_ENV = 'development'
+process.env.ADMIN_KEY = 'test-admin'
 process.env.CLIENT_ID = 'test'
 process.env.CLIENT_SECRET = 'test'
 delete process.env.REDIRECT_URI
@@ -60,6 +61,53 @@ before(async () => {
   origin = `http://127.0.0.1:${address.port}`
 })
 after(() => server[Symbol.asyncDispose]())
+
+for (const action of ['crawl', 'reset']) {
+  it(`admin ${action} preserves the default or forwards valid days`, async ({ mock: testMock }) => {
+    const emit = testMock.method(auth.emitter, 'emit')
+    for (const [query, days] of [
+      ['', undefined],
+      ['?nbDays=1', 1],
+      ['?nbDays=365', 365],
+      ['?nbDays=007', 7],
+    ] as const) {
+      const response = await fetch(`${origin}/admin/test-admin/${action}/listener${query}`, {
+        redirect: 'manual',
+      })
+      assert.equal(response.status, 302)
+      assert.deepEqual(
+        emit.mock.calls.map(call => call.arguments),
+        [[action, 'listener', days]]
+      )
+      emit.mock.resetCalls()
+    }
+  })
+
+  it(`admin ${action} rejects invalid days without emitting events`, async ({ mock: testMock }) => {
+    const emit = testMock.method(auth.emitter, 'emit')
+    for (const value of [
+      '',
+      '0',
+      '366',
+      '-1',
+      '%2B1',
+      '1.5',
+      '1e2',
+      '0x10',
+      'NaN',
+      'Infinity',
+      '%201',
+      '1&nbDays=2',
+    ]) {
+      const response = await fetch(
+        `${origin}/admin/test-admin/${action}/listener?nbDays=${value}`,
+        { redirect: 'manual' }
+      )
+      assert.equal(response.status, 400, value)
+      assert.equal(emit.mock.callCount(), 0, value)
+    }
+  })
+}
 
 async function signIn(action: string) {
   const start = await fetch(`${origin}/${action}`, { redirect: 'manual' })
