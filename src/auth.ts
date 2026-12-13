@@ -248,22 +248,19 @@ app.get('/done/:code', (req, res) => {
 })
 
 const adminRouter = express.Router()
-adminRouter.get('/crawl/:userId', (req, res) => {
-  app.emitter.emit(
-    'crawl',
-    req.params.userId,
-    req.query.nbDays === undefined ? undefined : Number(req.query.nbDays)
-  )
-  return res.redirect(`/done/${encrypt({ value: 1 })}`)
-})
-adminRouter.get('/reset/:userId', (req, res) => {
-  app.emitter.emit(
-    'reset',
-    req.params.userId,
-    req.query.nbDays === undefined ? undefined : Number(req.query.nbDays)
-  )
-  return res.redirect(`/done/${encrypt({ value: 1 })}`)
-})
+for (const action of ['crawl', 'reset'] as const) {
+  adminRouter.get(`/${action}/:userId`, (req, res) => {
+    const { nbDays } = req.query
+    let days: number | undefined
+    if (nbDays !== undefined) {
+      if (typeof nbDays !== 'string' || !/^[0-9]+$/.test(nbDays)) return res.sendStatus(400)
+      days = Number(nbDays)
+      if (days < 1 || days > 365) return res.sendStatus(400)
+    }
+    app.emitter.emit(action, req.params.userId, days)
+    return res.redirect(`/done/${encrypt({ value: 1 })}`)
+  })
+}
 app.use(`/admin/${config.ADMIN_KEY}`, adminRouter)
 
 app.get('/ask', (_req, res) => {
