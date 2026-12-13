@@ -153,23 +153,28 @@ const actions = {
 const actionNames = Object.keys(actions) as (keyof typeof actions)[]
 
 app.post('/createNow', startAuthorization)
+app.post('/unsubscribe', (req, res) => {
+  if (req.get('Origin') !== new URL(config.REDIRECT_URI).origin) return res.sendStatus(403)
+  const account = req.signedCookies.playlistAccount
+  if (typeof account !== 'string' || !account) return res.sendStatus(401)
+  return startAuthorization(req, res)
+})
 app.get(
-  actionNames.filter(k => k !== 'createNow').map(k => `/${k}`),
+  actionNames.filter(k => k !== 'createNow' && k !== 'unsubscribe').map(k => `/${k}`),
   startAuthorization
 )
 
 function startAuthorization(req: Request, res: Response) {
-  const state = randomString()
+  const state = crypto.randomBytes(32).toString('hex')
   const action = req.path.replace('/', '')
 
   res.cookie(stateKey, state)
-  res.cookie(
-    actionKey,
-    encrypt({
-      key: state,
-      value: action,
-    })
-  )
+  res.cookie(actionKey, authorizationAction(state, action, req.signedCookies.playlistAccount), {
+    signed: true,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: config.isProduction,
+  })
 
   const scope = [
     'user-follow-read',
@@ -187,16 +192,20 @@ function startAuthorization(req: Request, res: Response) {
   res.redirect(`https://accounts.spotify.com/authorize?${params.toString()}`)
 }
 
-const getAction = (state: string | null, hash: unknown) =>
-  actionNames.find(action => encrypt({ key: state, value: action }) === hash)
+function authorizationAction(state: string, action: string, account: unknown) {
+  return JSON.stringify([state, action, action === 'unsubscribe' ? account : null])
+}
 
 app.get('/callback', async (req, res) => {
   const code = typeof req.query.code === 'string' ? req.query.code || null : null
   const state = typeof req.query.state === 'string' ? req.query.state || null : null
   const storedState = req.cookies ? req.cookies[stateKey] : null
-  const storedAction = req.cookies ? req.cookies[actionKey] : null
-
-  const action = getAction(state, storedAction)
+  const account = req.signedCookies.playlistAccount
+  const action =
+    state &&
+    actionNames.find(
+      name => authorizationAction(state, name, account) === req.signedCookies[actionKey]
+    )
 
   console.log('Action:', action)
 
@@ -216,6 +225,8 @@ app.get('/callback', async (req, res) => {
   const api = new API(access_token)
   const { data: user } = await api.get<SpotifyProfile>('me')
   console.log('Logged user', user.id)
+
+  if (action === 'unsubscribe' && user.id !== account) return res.sendStatus(403)
 
   return actions[action]({
     user,

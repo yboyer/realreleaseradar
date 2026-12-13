@@ -73,7 +73,7 @@ it('renders settings from an existing Spotify profile cookie', async () => {
   assert.match(html, /method="get" action="\/toggleFeaturing"/)
   assert.match(html, /role="switch" aria-checked="true"[^>]*>/)
   assert.doesNotMatch(html, /\bdisabled\b/)
-  assert.match(html, /action="\/unsubscribe"/)
+  assert.match(html, /method="post" action="\/unsubscribe"/)
   assert.match(html, /method="post" action="\/logout"/)
 })
 
@@ -83,7 +83,7 @@ it('keeps the switch disabled before subscribing and handles missing profile fie
   assert.match(html, /0 followed artists</)
   assert.doesNotMatch(html, /class="avatar"/)
   assert.match(html, /role="switch" aria-checked="false"[^>]*\bdisabled\b/)
-  assert.match(html, /action="\/subscribe"/)
+  assert.match(html, /method="get" action="\/subscribe"/)
 })
 
 it('logs out by clearing the display cookie and returning to the connect screen', async () => {

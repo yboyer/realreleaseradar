@@ -45,7 +45,7 @@
               <p role="status"<% if (phase !== 'noNewTracks') { %> hidden<% } %>>No new tracks found. Your playlist is unchanged.</p>
             </form>
             <script src="/playlist-status.js" defer></script>
-            <form method="get" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
+            <form method="<%= profile.subscribed ? 'post' : 'get' %>" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
               <button type="submit" class="button <%= profile.subscribed ? 'secondary' : 'primary' %>">
                 <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates' %>
               </button>
