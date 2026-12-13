@@ -112,6 +112,29 @@ button {
   margin-bottom: 0.75rem;
 }
 
+.create-now:where([action='/cancel']) button::before,
+.create-now button:where(:disabled)::before {
+  width: 0.9em;
+  height: 0.9em;
+  content: '';
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: playlist-spin 0.8s linear infinite;
+}
+
+@keyframes playlist-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .create-now button::before {
+    animation: none;
+  }
+}
+
 .create-now button:disabled {
   cursor: default;
   opacity: 0.7;
