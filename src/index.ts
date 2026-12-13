@@ -177,7 +177,7 @@ class SpotifyCrawler {
       const { data }: { data: Page<{ item: { uri?: string } | null }> } =
         await this.request.get<Page<{ item: { uri?: string } | null }>>(url)
       for (const { item } of data.items) {
-        if (item?.uri) uris.push(item.uri)
+        uris.push(item?.uri ?? null)
       }
       url = data.next && endpoint + new URL(data.next).search
     } while (url)
@@ -230,18 +230,67 @@ class SpotifyCrawler {
     }
   }
 
-  async publish(playlistId: string, tracks: string[]) {
+  async isUnavailable(uri: string) {
+    const id = /^spotify:track:([a-zA-Z0-9]+)$/.exec(uri)?.[1]
+    if (!id) return false
+    try {
+      const { data } = await this.request.get<{ uri: string; is_playable?: boolean }>(
+        `tracks/${id}?market=FR`
+      )
+      return data?.uri === uri && data.is_playable === false
+    } catch (error) {
+      if ((error as ApiError).status === 404) return true
+      throw error
+    }
+  }
+
+  async replaceTracks(playlistId: string, tracks: string[]) {
+    // Null items have no URI to delete. Replace the first batch to clear them too.
+    await this.request.put(`playlists/${playlistId}/items`, { uris: tracks.slice(0, 100) })
+    await this.addTracks(playlistId, tracks.slice(100))
+  }
+
+  async publish(playlistId: string, prepared: string[]) {
+    let tracks = prepared
     const current = await this.getPlaylistTrackURIs(playlistId)
     const isPrefix = current.every((uri, index) => uri === tracks[index])
-    if (isPrefix && current.length === tracks.length) return
+    if (isPrefix && current.length === tracks.length) return tracks
 
-    if (!isPrefix) await this.removeTracks(playlistId, [...new Set(current)])
-    await this.addTracks(playlistId, isPrefix ? tracks.slice(current.length) : tracks)
+    if (current.includes(null)) {
+      // A previous attempt may have left multiple unreadable copies of a track.
+      const visible = new Set(current)
+      const unavailable = new Set<string>()
+      for (const [index, uri] of tracks.entries()) {
+        if (current[index] === null && !visible.has(uri) && (await this.isUnavailable(uri))) {
+          unavailable.add(uri)
+        }
+      }
+      tracks = tracks.filter(uri => !unavailable.has(uri))
+      await this.replaceTracks(playlistId, tracks)
+    } else {
+      if (!isPrefix)
+        await this.removeTracks(playlistId, [...new Set(current.filter(uri => uri !== null))])
+      await this.addTracks(playlistId, isPrefix ? tracks.slice(current.length) : tracks)
+    }
 
     const actual = await this.getPlaylistTrackURIs(playlistId)
-    if (actual.length !== tracks.length || actual.some((uri, index) => uri !== tracks[index])) {
-      throw new Error('Spotify playlist does not match the prepared publication')
+    const matches = (items: (string | null)[], expected: string[]) =>
+      items.length === expected.length && items.every((uri, index) => uri === expected[index])
+    if (matches(actual, tracks)) return tracks
+
+    const mismatch = new Error('Spotify playlist does not match the prepared publication')
+    const visible = actual.filter(uri => uri !== null)
+    const present = new Set(visible)
+    const available = tracks.filter(uri => present.has(uri))
+    if (available.length === tracks.length || !matches(visible, available)) throw mismatch
+    for (const uri of tracks) {
+      if (!present.has(uri) && !(await this.isUnavailable(uri))) throw mismatch
     }
+    if (actual.includes(null)) {
+      await this.replaceTracks(playlistId, available)
+      if (!matches(await this.getPlaylistTrackURIs(playlistId), available)) throw mismatch
+    }
+    return available
   }
 
   async setError(playlistId: string, message: string) {
@@ -285,8 +334,10 @@ const updatePlaylist = async (
     }
     job.phase = 'updating'
     const playlist = await crawler.getPlaylistId()
-    await crawler.publish(playlist, publication.trackUris)
-    usersDb.finishPublication(user, publication)
+    const trackUris = await crawler.publish(playlist, publication.trackUris)
+    // Pending publications have no track-to-album mapping. Recheck albums on the next crawl.
+    const albumIds = trackUris.length === publication.trackUris.length ? publication.albumIds : []
+    usersDb.finishPublication(user, publication, { albumIds, trackUris })
   } catch (crawlErr) {
     if (job.controller.signal.aborted) return false
     job.phase = 'updating'

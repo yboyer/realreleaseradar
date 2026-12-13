@@ -201,13 +201,13 @@ export default function openStore(directory: string) {
         .run(JSON.stringify(publication), id)
       if (!result.changes) throw new Error('User no longer exists')
     },
-    finishPublication(id: string, publication: Publication) {
+    finishPublication(id: string, pending: Publication, publication = pending) {
       transaction(db, () => {
         const result = db
           .prepare(
             'UPDATE users SET pending_publication = NULL WHERE id = ? AND pending_publication = ?'
           )
-          .run(id, JSON.stringify(publication))
+          .run(id, JSON.stringify(pending))
         if (!result.changes) throw new Error('Pending publication no longer exists')
         const album = db.prepare(
           'INSERT INTO published_albums VALUES (?, ?) ON CONFLICT DO NOTHING'
