@@ -6,6 +6,7 @@ import axios from 'axios'
 import { CronJob } from 'cron'
 import express from 'express'
 
+import { playlistPhase } from '../playlist-job.ts'
 import openStore from '../storage.ts'
 
 const playlistName = 'Real Release Radar'
@@ -257,10 +258,12 @@ it('retrying a partial playlist update publishes every expected track exactly on
       const [createNow] = emitter.listeners('createNow')
       assert.equal(await createNow('listener'), true)
       assert.deepEqual(spotify.tracks, [nextTrack])
+      assert.equal(playlistPhase('listener'), 'idle')
       const albums = store.publishedAlbums('listener')
       const tracks = store.publishedTracks('listener')
       const save = mock.method(store, 'savePublication')
       assert.equal(await createNow('listener'), true)
+      assert.equal(playlistPhase('listener'), 'noNewTracks')
       assert.equal(save.mock.callCount(), 0)
       save.mock.restore()
       assert.deepEqual(store.publishedAlbums('listener'), albums)
@@ -293,6 +296,7 @@ it('retrying a partial playlist update publishes every expected track exactly on
   })
   const running = updatePlaylist('listener')
   await started.promise
+  assert.equal(playlistPhase('listener'), 'updating')
   const [reset] = emitter.listeners('reset')
   const queued = reset('listener')
   store.removeUser('listener')

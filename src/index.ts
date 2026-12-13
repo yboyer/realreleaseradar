@@ -9,7 +9,7 @@ import type { User } from './storage.ts'
 import API from './api.ts'
 import auth from './auth.ts'
 import config from './config.ts'
-import { activeJobs } from './playlist-job.ts'
+import { activeJobs, clearSearchResult, reportEmptySearch } from './playlist-job.ts'
 import { refresh } from './tools.ts'
 import { includesGuestAppearances, isInReleaseWindow, selectTrackUris } from './track-selection.ts'
 import usersDb from './users/db.ts'
@@ -277,7 +277,10 @@ const updatePlaylist = async (
     if (!publication) {
       publication = await crawler.preparePublication()
       job.controller.signal.throwIfAborted()
-      if (action === 'createNow' && publication.trackUris.length === 0) return true
+      if (action === 'createNow' && publication.trackUris.length === 0) {
+        reportEmptySearch(user)
+        return true
+      }
       usersDb.savePublication(user, publication)
     }
     job.phase = 'updating'
@@ -332,6 +335,7 @@ const crawl = (user: string, nbDays?: number, action: CrawlAction = 'crawl') => 
   const run = async () => {
     if (controller.signal.aborted) return false
     const job: PlaylistJob = { phase: 'searching', controller }
+    clearSearchResult(user)
     activeJobs.set(user, job)
     try {
       return await updatePlaylist(user, nbDays, action, job)
@@ -364,6 +368,7 @@ if (process.env.NODE_ENV === 'production') {
 auth.emitter.on('crawl', crawl)
 auth.emitter.on('createNow', id => crawl(id, undefined, 'createNow'))
 auth.emitter.on('delete', id => {
+  clearSearchResult(id)
   const queue = userJobs.get(id)
   if (!queue) return
   for (const controller of queue.controllers) controller.abort()

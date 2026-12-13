@@ -7,7 +7,7 @@ import cookieParser from 'cookie-parser'
 import express from 'express'
 
 import { mountPages, setProfileCookie } from './pages.ts'
-import { activeJobs } from './playlist-job.ts'
+import { activeJobs, clearSearchResult, reportEmptySearch } from './playlist-job.ts'
 
 let server: Server
 let origin: string
@@ -144,5 +144,28 @@ it('only cancels a search for the authenticated account', async () => {
     assert.deepEqual(await status.json(), { phase: 'updating' })
   } finally {
     activeJobs.delete('listener')
+  }
+})
+
+it('shows an empty search result only to the signed-in listener', async () => {
+  const response = await fetch(`${origin}/callback`, { redirect: 'manual' })
+  const cookie = response.headers
+    .getSetCookie()
+    .map(value => value.split(';')[0])
+    .join('; ')
+  reportEmptySearch('listener')
+  try {
+    const page = await fetch(origin, { headers: { cookie } })
+    const html = await page.text()
+    assert.match(html, /role="status">No new tracks found\. Your playlist is unchanged\./)
+    assert.match(html, /action="\/createNow"/)
+    const status = await fetch(`${origin}/playlist-status`, { headers: { cookie } })
+    assert.deepEqual(await status.json(), { phase: 'noNewTracks' })
+    const unsigned = await fetch(`${origin}/playlist-status`, {
+      headers: { cookie: 'playlistAccount=listener' },
+    })
+    assert.deepEqual(await unsigned.json(), { phase: 'idle' })
+  } finally {
+    clearSearchResult('listener')
   }
 })

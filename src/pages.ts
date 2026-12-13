@@ -4,7 +4,7 @@ import type { Express, Response } from 'express'
 import express from 'express'
 
 import type { User } from './storage.ts'
-import { activeJobs } from './playlist-job.ts'
+import { activeJobs, playlistPhase } from './playlist-job.ts'
 
 function setProfileCookie(
   res: Response,
@@ -64,12 +64,12 @@ function mountPages(app: Express) {
   app.get('/', (req, res) => {
     res.render('index', {
       profile: readProfile(req.cookies.user),
-      phase: activeJobs.get(req.signedCookies?.playlistAccount)?.phase ?? 'idle',
+      phase: playlistPhase(req.signedCookies?.playlistAccount),
     })
   })
 
   app.get('/playlist-status', (req, res) => {
-    res.json({ phase: activeJobs.get(req.signedCookies?.playlistAccount)?.phase ?? 'idle' })
+    res.json({ phase: playlistPhase(req.signedCookies?.playlistAccount) })
   })
 
   app.post('/cancel', (req, res) => {
