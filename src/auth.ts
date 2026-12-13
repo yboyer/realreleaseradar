@@ -46,6 +46,7 @@ const codes = {
 }
 
 type CrawlEvents = {
+  createNow: [userId: string]
   crawl: [userId: string, days?: number]
   reset: [userId: string, days?: number]
   delete: [userId: string]
@@ -115,7 +116,7 @@ const actions = {
     if (!account) return setCookieAndSend(res, user.id)
 
     usersDb.updateTokens(user.id, account.refresh_token, access_token, refresh_token)
-    app.emitter.emit('crawl', user.id)
+    app.emitter.emit('createNow', user.id)
     return setCookieAndSend(res, user.id)
   },
 

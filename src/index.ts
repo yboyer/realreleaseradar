@@ -21,7 +21,7 @@ interface Playlist {
   public: boolean
 }
 
-type CrawlAction = 'crawl' | 'reset'
+type CrawlAction = 'crawl' | 'createNow' | 'reset'
 
 class SpotifyCrawler {
   readonly username: string
@@ -277,6 +277,7 @@ const updatePlaylist = async (
     if (!publication) {
       publication = await crawler.preparePublication()
       job.controller.signal.throwIfAborted()
+      if (action === 'createNow' && publication.trackUris.length === 0) return true
       usersDb.savePublication(user, publication)
     }
     job.phase = 'updating'
@@ -322,7 +323,7 @@ const updatePlaylist = async (
 const userJobs = new Map<string, { controllers: Set<AbortController>; done: Promise<boolean> }>()
 const crawl = (user: string, nbDays?: number, action: CrawlAction = 'crawl') => {
   const previous = userJobs.get(user)
-  if (previous && action === 'crawl' && previous.controllers.size) return previous.done
+  if (previous && action !== 'reset' && previous.controllers.size) return previous.done
 
   const controllers = previous?.controllers ?? new Set<AbortController>()
   const controller = new AbortController()
@@ -361,6 +362,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 auth.emitter.on('crawl', crawl)
+auth.emitter.on('createNow', id => crawl(id, undefined, 'createNow'))
 auth.emitter.on('delete', id => {
   const queue = userJobs.get(id)
   if (!queue) return
