@@ -268,7 +268,7 @@ app.use(`/admin/${config.ADMIN_KEY}`, adminRouter)
 
 app.get('/ask', (_req, res) => {
   if (!config.DISCUSSION) {
-    res.sendStatus(404)
+    return res.sendStatus(404)
   }
   res.redirect(config.DISCUSSION)
 })
