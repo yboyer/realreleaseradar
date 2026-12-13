@@ -6,6 +6,7 @@ import axios from 'axios'
 import { CronJob } from 'cron'
 import express from 'express'
 
+import { playlistPhase } from '../playlist-job.ts'
 import openStore from '../storage.ts'
 
 const playlistName = 'Real Release Radar'
@@ -194,9 +195,9 @@ function createSpotify(trackUris: string[]) {
   return spotify
 }
 
-it('retrying a partial playlist update publishes every expected track exactly once', async ({
-  mock,
-}) => {
+// biome-ignore lint/style/noDoneCallback: Node passes a TestContext for running subtests.
+it('retrying a partial playlist update publishes every expected track exactly once', async context => {
+  const { mock } = context
   const expectedTracks = Array.from({ length: 101 }, (_, index) => `spotify:track:${index + 1}`)
   const spotify = createSpotify(expectedTracks)
   const store = openStore(':memory:')
@@ -251,15 +252,32 @@ it('retrying a partial playlist update publishes every expected track exactly on
 
   spotify.name = playlistName
   store.setPlaylistId('listener', 'missing')
-  await updatePlaylist('listener')
-  assert.deepEqual(spotify.tracks, [nextTrack])
-  assert.deepEqual(spotify.creations, [
-    { name: playlistName, description: playlistDescription, public: true },
-  ])
-  assert.deepEqual(spotify.descriptions, [playlistDescription, playlistDescription])
-  assert.deepEqual(spotify.addedBatchSizes, [100, 1, 1])
-  assert.deepEqual(spotify.removedBatchSizes, [100, 1])
-  assert.equal(store.getUser('listener')?.playlistId, 'radar')
+  await context.test(
+    'creating twice without new releases preserves the playlist and history',
+    async () => {
+      const [createNow] = emitter.listeners('createNow')
+      assert.equal(await createNow('listener'), true)
+      assert.deepEqual(spotify.tracks, [nextTrack])
+      assert.equal(playlistPhase('listener'), 'idle')
+      const albums = store.publishedAlbums('listener')
+      const tracks = store.publishedTracks('listener')
+      const save = mock.method(store, 'savePublication')
+      assert.equal(await createNow('listener'), true)
+      assert.equal(playlistPhase('listener'), 'noNewTracks')
+      assert.equal(save.mock.callCount(), 0)
+      save.mock.restore()
+      assert.deepEqual(store.publishedAlbums('listener'), albums)
+      assert.deepEqual(store.publishedTracks('listener'), tracks)
+      assert.deepEqual(spotify.tracks, [nextTrack])
+      assert.deepEqual(spotify.creations, [
+        { name: playlistName, description: playlistDescription, public: true },
+      ])
+      assert.deepEqual(spotify.descriptions, [playlistDescription, playlistDescription])
+      assert.deepEqual(spotify.addedBatchSizes, [100, 1, 1])
+      assert.deepEqual(spotify.removedBatchSizes, [100, 1])
+      assert.equal(store.getUser('listener')?.playlistId, 'radar')
+    }
+  )
 
   // Unsubscribe while Spotify is processing a write, with a reset already queued.
   const started = Promise.withResolvers<void>()
@@ -278,6 +296,7 @@ it('retrying a partial playlist update publishes every expected track exactly on
   })
   const running = updatePlaylist('listener')
   await started.promise
+  assert.equal(playlistPhase('listener'), 'updating')
   const [reset] = emitter.listeners('reset')
   const queued = reset('listener')
   store.removeUser('listener')
