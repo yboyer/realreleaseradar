@@ -148,6 +148,65 @@ function respondToSignIn(config: InternalAxiosRequestConfig, id: string) {
   }
 }
 
+it('unsubscribe requires a same-origin POST and the same account throughout OAuth', async () => {
+  const id = 'subscribed-listener'
+  const other = 'other-listener'
+  async function subscribe(account: string) {
+    respond = async config => respondToSignIn(config, account)
+    const response = await signIn('subscribe')
+    const cookie = response.headers
+      .getSetCookie()
+      .find(value => value.startsWith('playlistAccount='))
+    assert.ok(cookie)
+    return cookie.split(';')[0]
+  }
+  const cookie = await subscribe(id)
+  const otherCookie = await subscribe(other)
+  const url = `${origin}/unsubscribe`
+  const trustedOrigin = new URL(redirectUri).origin
+  const post = (headers: Record<string, string>) =>
+    fetch(url, { method: 'POST', headers, redirect: 'manual' })
+
+  const get = await fetch(url, { headers: { cookie }, redirect: 'manual' })
+  assert.equal(get.headers.get('location'), '/')
+  assert.equal((await post({ cookie })).status, 403)
+  assert.equal((await post({ cookie, origin: 'https://other.example' })).status, 403)
+  assert.equal((await post({ origin: trustedOrigin })).status, 401)
+  assert.equal(
+    (await post({ origin: trustedOrigin, cookie: 'playlistAccount=forged' })).status,
+    401
+  )
+
+  async function unsubscribe(session: string, spotifyId: string) {
+    const start = await post({ cookie, origin: trustedOrigin })
+    assert.equal(start.status, 302)
+    const target = new URL(start.headers.get('location') ?? '')
+    assert.equal(target.origin, 'https://accounts.spotify.com')
+    assert.equal(target.searchParams.has('show_dialog'), false)
+    const cookies = start.headers.getSetCookie().map(value => value.split(';')[0])
+    const query = new URLSearchParams({
+      code: 'test-code',
+      state: target.searchParams.get('state') ?? '',
+    })
+    respond = async config => respondToSignIn(config, spotifyId)
+    return fetch(`${origin}/callback?${query}`, {
+      headers: { cookie: [session, ...cookies].join('; ') },
+      redirect: 'manual',
+    })
+  }
+
+  assert.equal((await unsubscribe(cookie, other)).status, 403)
+  const switched = await unsubscribe(otherCookie, other)
+  assert.match(switched.headers.get('location') ?? '', /^\/done\//)
+  assert.ok(store.getUser(id))
+  assert.ok(store.getUser(other))
+
+  const result = await unsubscribe(cookie, id)
+  assert.equal(result.headers.get('location'), '/')
+  assert.equal(store.getUser(id), null)
+  assert.ok(store.getUser(other))
+})
+
 it('refresh stores a rotated token and keeps it across renewals and temporary errors', async () => {
   const id = 'rotation'
   store.subscribe(id, 'access', 'first')
