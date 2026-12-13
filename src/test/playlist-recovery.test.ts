@@ -45,6 +45,12 @@ function createSpotify(trackUris: string[]) {
     removedBatchSizes: [] as number[],
     albumPageOffsets: [] as number[],
     online: true,
+    hidden: null as string | null,
+    playable: undefined as boolean | undefined,
+    failLookup: false,
+    relinked: false,
+    deleted: null as string | null,
+    lookups: [] as string[],
     releaseAlbum(id: string, uris: string[], group = 'single') {
       albums.unshift({
         id,
@@ -79,6 +85,26 @@ function createSpotify(trackUris: string[]) {
         const album = albums.find(item => pathname === `/v1/albums/${item.id}/tracks`)
         if (!album) throw new Error(`Unknown album endpoint: ${pathname}`)
         return page(album.tracks, url)
+      }
+      if (route.startsWith('GET /v1/tracks/')) {
+        const uri = `spotify:track:${pathname.split('/').at(-1)}`
+        spotify.lookups.push(uri)
+        if (uri === spotify.deleted) {
+          throw new axios.AxiosError('Track not found', undefined, config, undefined, {
+            status: 404,
+            statusText: '',
+            headers: {},
+            config,
+            data: null,
+          })
+        }
+        if (spotify.failLookup) throw new Error('Simulated track lookup failure')
+        return {
+          data: {
+            uri: spotify.relinked ? 'spotify:track:other' : uri,
+            is_playable: spotify.playable,
+          },
+        }
       }
       switch (route) {
         case 'POST /api/token':
@@ -146,13 +172,16 @@ function createSpotify(trackUris: string[]) {
           return { status: 202, data: '' }
         case `GET ${playlistPath}/items`:
           return page(
-            spotify.tracks.map(uri => ({ item: { uri } })),
+            spotify.tracks.map(uri => ({ item: uri === spotify.hidden ? null : { uri } })),
             url
           )
+        case `PUT ${playlistPath}/items`:
+          spotify.tracks = JSON.parse(config.data).uris
+          return { data: {} }
         case `POST ${playlistPath}/items`: {
           const { uris }: { uris: string[] } = JSON.parse(config.data)
           spotify.addedBatchSizes.push(uris.length)
-          spotify.tracks.push(...uris)
+          spotify.tracks.push(...uris.filter(uri => uri !== spotify.deleted))
           return { data: {} }
         }
         case `DELETE ${playlistPath}/items`: {
@@ -279,6 +308,79 @@ it('retrying a partial playlist update publishes every expected track exactly on
     }
   )
 
+  await context.test(
+    'an unreadable track needs confirmation before recovery and can return later',
+    async () => {
+      const first = 'spotify:track:103'
+      const missing = 'spotify:track:104'
+      const last = 'spotify:track:105'
+      spotify.releaseAlbum('partial', [first, missing, last])
+      spotify.hidden = missing
+      spotify.failLookup = true
+      assert.equal(await updatePlaylist('listener'), false)
+      const pending = store.getUser('listener')?.pendingPublication
+      assert.deepEqual(pending?.trackUris, [first, missing, last])
+      assert.equal(store.publishedTracks('listener').has(first), false)
+
+      spotify.failLookup = false
+      for (const playable of [true, undefined]) {
+        spotify.playable = playable
+        assert.equal(await updatePlaylist('listener'), false)
+        assert.deepEqual(store.getUser('listener')?.pendingPublication, pending)
+      }
+
+      spotify.playable = false
+      spotify.relinked = true
+      assert.equal(await updatePlaylist('listener'), false)
+      assert.deepEqual(store.getUser('listener')?.pendingPublication, pending)
+      spotify.relinked = false
+
+      // Older versions could append the same unreadable track more than once.
+      spotify.tracks.push(missing)
+      spotify.playable = false
+      const fresh = 'spotify:track:106'
+      spotify.releaseAlbum('fresh', [fresh])
+      assert.equal(await updatePlaylist('listener'), true)
+      assert.deepEqual(spotify.tracks, [first, last])
+      assert.ok(spotify.lookups.length && spotify.lookups.every(uri => uri === missing))
+      assert.equal(store.getUser('listener')?.pendingPublication, null)
+      assert.equal(store.publishedAlbums('listener').has('partial'), false)
+      assert.equal(store.publishedTracks('listener').has(missing), false)
+      assert.ok(store.publishedTracks('listener').has(last))
+
+      spotify.hidden = null
+      spotify.playable = true
+      assert.equal(await updatePlaylist('listener'), true)
+      assert.deepEqual(spotify.tracks, [fresh, missing])
+      assert.ok(store.publishedAlbums('listener').has('partial'))
+    }
+  )
+
+  await context.test('a confirmed unavailable track does not block a new publication', async () => {
+    const missing = 'spotify:track:107'
+    spotify.releaseAlbum('another', [missing, 'spotify:track:108'])
+    spotify.hidden = missing
+    spotify.playable = false
+    assert.equal(await updatePlaylist('listener'), true)
+    assert.deepEqual(spotify.tracks, ['spotify:track:108'])
+    assert.equal(store.publishedTracks('listener').has(missing), false)
+    assert.equal(store.publishedAlbums('listener').has('another'), false)
+  })
+
+  await context.test(
+    'Spotify omits a deleted track and confirms its removal with a 404',
+    async () => {
+      spotify.deleted = spotify.hidden
+      spotify.hidden = null
+      spotify.releaseAlbum('latest', ['spotify:track:109'])
+      assert.equal(await updatePlaylist('listener'), true)
+      assert.deepEqual(spotify.tracks, ['spotify:track:109'])
+      assert.equal(store.publishedTracks('listener').has('spotify:track:107'), false)
+      assert.equal(store.getUser('listener')?.pendingPublication, null)
+    }
+  )
+
+  const beforeDeletion = [...spotify.tracks]
   // Unsubscribe while Spotify is processing a write, with a reset already queued.
   const started = Promise.withResolvers<void>()
   const originalAdapter = spotify.adapter
@@ -304,6 +406,6 @@ it('retrying a partial playlist update publishes every expected track exactly on
   emitter.emit('delete', 'listener')
   await Promise.all([running, queued])
   assert.equal(adapter.mock.callCount(), requestsAtDeletion)
-  assert.deepEqual(spotify.tracks, [nextTrack])
+  assert.deepEqual(spotify.tracks, beforeDeletion)
   assert.equal(store.getUser('listener'), null)
 })
