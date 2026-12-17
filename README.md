@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://spotify.yboyer.dev">Open Real Release Radar</a> ·
+  <a href="https://spotify.yboyer.dev">Create your playlist</a> ·
   <a href="#self-hosting">Host it yourself</a> ·
   <a href="#development">Develop locally</a>
 </p>
