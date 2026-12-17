@@ -116,7 +116,3 @@ Node.js runs the TypeScript source directly. Run these checks from the repositor
 | `pnpm test`      | Tests page rendering, playlist updates and SQLite migration.    |
 
 Tests use sample profiles, simulated Spotify responses and temporary databases. They run without Spotify credentials.
-
-## License
-
-MIT © [Yoann Boyer](http://yoannboyer.com)
