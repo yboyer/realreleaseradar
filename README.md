@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/large.jpg" width="160" alt="Real Release Radar playlist cover" />
+  <img src=".github/readme-cover.svg" width="280" alt="Real Release Radar playlist cover" />
 </p>
 
 # Real Release Radar
