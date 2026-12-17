@@ -6,7 +6,7 @@
 
 Every Friday, get new singles and full albums from the artists you follow in one Spotify playlist.
 
-When an artist you follow releases a 12-track album, all 12 tracks qualify. Real Release Radar skips any track it has already added under the same Spotify ID.
+When an artist you follow drops a new album, you get the whole album in your playlist. Tracks already added in previous weeks are skipped.
 
 <p align="center">
   <a href="https://spotify.yboyer.dev">Open Real Release Radar</a> ·
