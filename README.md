@@ -55,12 +55,6 @@ Spotify refresh tokens expire six months after authorization. If Spotify returns
 
 Development Mode apps owned by the same developer share request quotas. When Spotify returns `429` with `QUOTA_EXCEEDED`, the current update stops. A later run can resume it. For ordinary rate limits the app waits for the interval in `Retry-After` before retrying. [Spotify quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
 
-### Upgrading from NeDB
-
-Stop the old backend and back up the entire data volume. Start the new version with the same volume mounted at `/app/apps/backend/users/dbs`. On first startup it creates `release-radar.sqlite` and imports accounts, Spotify tokens, preferences, followed artists, publication history and pending playlists in one transaction. If the import fails, startup stops. Correct the reported source file or restore the backup, then restart.
-
-The original NeDB files stay in place. After a successful import, the backend uses SQLite on subsequent starts. Back up the volume with the backend stopped. To roll back, restore the pre-upgrade backup before starting the old version. That backup represents the state at the time of the upgrade.
-
 ## Development
 
 ### Project layout
