@@ -2,7 +2,7 @@
   <img src=".github/readme-cover.svg" width="280" alt="Real Release Radar playlist cover" />
 </p>
 
-# Real Release Radar
+<h1 align="center">Real Release Radar</h1>
 
 Every Friday, get new singles and full albums from the artists you follow in one Spotify playlist.
 
