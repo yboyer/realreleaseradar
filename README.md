@@ -8,7 +8,11 @@ Every Friday, get new singles and full albums from the artists you follow in one
 
 When an artist you follow releases a 12-track album, all 12 tracks qualify. Real Release Radar skips any track it has already added under the same Spotify ID.
 
-[Open Real Release Radar](https://spotify.yboyer.dev) · [Host it yourself](#self-hosting) · [Develop locally](#development)
+<p align="center">
+  <a href="https://spotify.yboyer.dev">Open Real Release Radar</a> ·
+  <a href="#self-hosting">Host it yourself</a> ·
+  <a href="#development">Develop locally</a>
+</p>
 
 ## Get your first playlist
 
