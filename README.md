@@ -4,9 +4,9 @@
 
 <h1 align="center">Real Release Radar</h1>
 
-Every Friday, get new singles and full albums from the artists you follow in one Spotify playlist.
-
-When an artist you follow drops a new album, you get the whole album in your playlist. Tracks already added in previous weeks are skipped.
+<p align="center">
+  Every Friday, get new singles and full albums from the artists you follow in one Spotify playlist.
+</p>
 
 <p align="center">
   <a href="https://spotify.yboyer.dev">Open Real Release Radar</a> ·
