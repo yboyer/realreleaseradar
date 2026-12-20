@@ -53,16 +53,20 @@ The migration does not change existing backups or snapshots. They may still cont
 
 ### Run with Docker
 
-Export `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` and `TOKEN_ENCRYPTION_KEY` in your shell. Run the container from the directory where you want to keep the playlist data.
+Export `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI` and `TOKEN_ENCRYPTION_KEY` in your shell. For local use, run the container from the directory containing `releaseradar_data`. Keep your existing mount when upgrading.
+
+For a new installation, create `releaseradar_data` first. Its owner must match the container's `node` user (UID 1000 with standard Docker settings). Set directory permissions to `0700`. The image cannot enforce permissions on a host bind mount.
 
 ```shell
 docker run --name releaseradar \
   -e TOKEN_ENCRYPTION_KEY \
-  -e CLIENT_ID=$CLIENT_ID \
-  -e CLIENT_SECRET=$CLIENT_SECRET \
-  -e REDIRECT_URI=$REDIRECT_URI \
-  -v $PWD/releaseradar_data/:/app/apps/backend/users/dbs \
-  -p 3000:3000 \
+  -e CLIENT_ID \
+  -e CLIENT_SECRET \
+  -e REDIRECT_URI \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev \
+  --cap-drop=ALL --security-opt=no-new-privileges \
+  -v "$PWD/releaseradar_data:/app/apps/backend/users/dbs" \
+  -p 127.0.0.1:3000:3000 \
   ghcr.io/yboyer/realreleaseradar
 ```
 
