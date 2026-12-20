@@ -11,12 +11,13 @@ import openStore from '../storage.ts'
 
 // Use the development configuration and a fake Spotify transport in this test process.
 process.env.NODE_ENV = 'development'
+process.env.TOKEN_ENCRYPTION_KEY = 'ab'.repeat(32)
 process.env.ADMIN_KEY = 'test-admin'
 process.env.CLIENT_ID = 'test'
 process.env.CLIENT_SECRET = 'test'
 delete process.env.REDIRECT_URI
 const redirectUri = 'http://127.0.0.1:3000/callback'
-const store = openStore(':memory:')
+const store = openStore(':memory:', 'ab'.repeat(32))
 after(() => store.close())
 let respond: (config: InternalAxiosRequestConfig) => Promise<{ data: unknown }>
 mock.module('../users/db.ts', { exports: { default: store } })
@@ -464,6 +465,21 @@ it('shows sign-in for an expired subscription even with a cached active profile'
   assert.match(html, /Connect with Spotify/)
   assert.doesNotMatch(html, /Subscription active/)
   assert.ok(store.getUser(id)?.subscribed)
+  store.removeUser(id)
+})
+
+it('does not read old tokens before completing verified sign-in', async ({ mock: testMock }) => {
+  const id = 'repair-account'
+  store.subscribe(id, 'old', 'old-refresh')
+  respond = async config => respondToSignIn(config, id)
+  const get = store.getUser.bind(store)
+  const connect = testMock.method(store, 'connect')
+  testMock.method(store, 'getUser', (account: string) => {
+    if (!connect.mock.callCount()) throw new Error('Damaged token')
+    return get(account)
+  })
+  assert.equal((await signIn('connect')).status, 302)
+  assert.equal(get(id)?.refresh_token, 'new-refresh')
   store.removeUser(id)
 })
 

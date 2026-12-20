@@ -230,7 +230,7 @@ it('retrying a partial playlist update publishes every expected track exactly on
   const { mock } = context
   const expectedTracks = Array.from({ length: 101 }, (_, index) => `spotify:track:${index + 1}`)
   const spotify = createSpotify(expectedTracks)
-  const store = openStore(':memory:')
+  const store = openStore(':memory:', 'ab'.repeat(32))
   after(() => store.close())
   mock.module('../users/db.ts', { exports: { default: store } })
   mock.module(import.meta.resolve('axios'), {

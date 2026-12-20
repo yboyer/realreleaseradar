@@ -8,6 +8,7 @@ export default cleanEnv(process.env, {
     devDefault: 'http://127.0.0.1:3000/callback',
   }),
   DISCUSSION: str({ default: '' }),
+  TOKEN_ENCRYPTION_KEY: str(),
   ADMIN_KEY: str({ default: '' }),
   PLAYLIST_NAME: str({ default: 'Real Release Radar', devDefault: '[DEV] Real Release Radar' }),
   PLAYLIST_DESCRIPTION: str({

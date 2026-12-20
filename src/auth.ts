@@ -112,7 +112,7 @@ const actions = {
     const { data } = await api.get<FollowedArtists>('me/following?type=artist&limit=1')
 
     if (signal.aborted) return res.redirect('/')
-    const previous = usersDb.getUser(user.id)
+    const previous = usersDb.connectionState(user.id)
     usersDb.connect(
       user.id,
       user.display_name,
@@ -121,7 +121,7 @@ const actions = {
       access_token,
       refresh_token
     )
-    if (previous?.subscribed && (!previous.refresh_token || previous.pendingPublication)) {
+    if (previous?.subscribed && (!previous.authorized || previous.pending)) {
       app.emitter.emit('crawl', user.id)
     }
     return setCookieAndSend(res, user.id)
@@ -331,7 +331,7 @@ app.get('/ask', (_req, res) => {
 // A missing or expired authorization requires a fresh Spotify sign-in.
 app.get('/', (req, res, next) => {
   const id = req.signedCookies.playlistAccount
-  if (req.cookies.user && (!id || !usersDb.getUser(id)?.refresh_token)) {
+  if (req.cookies.user && (!id || !usersDb.hasUsableAuthorization(id))) {
     res.clearCookie('user')
     res.clearCookie('playlistAccount')
     delete req.cookies.user
