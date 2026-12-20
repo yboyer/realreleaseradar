@@ -118,9 +118,17 @@ function mountPages(
   })
 
   app.get('/playlist-cover.jpg', (_req, res) => {
-    res.sendFile('large.jpg', { root: path.join(import.meta.dirname, '../.github') })
+    res.sendFile('large.jpg', { root: path.join(import.meta.dirname, '../.github'), maxAge: '7d' })
   })
-  app.use(express.static(path.join(import.meta.dirname, 'public')))
+  app.use(
+    express.static(path.join(import.meta.dirname, 'public'), {
+      setHeaders(res, file) {
+        if (['.svg', '.png', '.jpg', '.woff2'].includes(path.extname(file))) {
+          res.setHeader('Cache-Control', 'public, max-age=604800')
+        }
+      },
+    })
+  )
 }
 
 export { mountPages, requireSameOrigin, setProfileCookie }

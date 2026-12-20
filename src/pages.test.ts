@@ -179,9 +179,23 @@ it('logs out by clearing the display cookie and returning to the connect screen'
   assert.match(await home.text(), /action="\/connect"/)
 })
 
-it('serves the stylesheet, font, artwork and icons directly', async () => {
+it('keeps revalidation for scripts, stylesheets and text files', async () => {
   for (const [file, type] of [
     ['style.css', 'text/css'],
+    ['playlist-status.js', 'text/javascript'],
+    ['robots.txt', 'text/plain'],
+    ['fonts/inter-license.txt', 'text/plain'],
+  ]) {
+    const response = await fetch(`${origin}/${file}`, { method: 'HEAD' })
+    assert.equal(response.status, 200, file)
+    assert.equal(response.headers.get('content-type')?.split(';')[0], type, file)
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=0', file)
+  }
+})
+
+it('serves images and the font with a seven-day cache', async () => {
+  for (const [file, type] of [
+    ['share.png', 'image/png'],
     ['fonts/inter.woff2', 'font/woff2'],
     ['playlist-cover.jpg', 'image/jpeg'],
     ['logo-light.svg', 'image/svg+xml'],
@@ -191,6 +205,7 @@ it('serves the stylesheet, font, artwork and icons directly', async () => {
     const response = await fetch(`${origin}/${file}`, { method: 'HEAD' })
     assert.equal(response.status, 200, file)
     assert.equal(response.headers.get('content-type')?.split(';')[0], type, file)
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=604800', file)
   }
 })
 
