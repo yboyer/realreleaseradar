@@ -52,7 +52,21 @@ type CrawlEvents = {
 const app = Object.assign(express(), { emitter: new EventEmitter<CrawlEvents>() })
 app.use(cookieParser(crypto.randomBytes(32).toString('hex')))
 app.use(
-  morgan(':date[iso] :remote-addr :method :url HTTP/:http-version :status - :response-time ms')
+  morgan<Request, Response>(
+    (tokens, req, res) => {
+      // Only use the declared route. The mount path can contain the admin key.
+      const route = req.route?.path
+      return [
+        tokens.date(req, res, 'iso'),
+        req.method,
+        Array.isArray(route) ? route.join('|') : (route ?? '-'),
+        tokens.status(req, res) ?? '-',
+        tokens['response-time'](req, res) ?? '-',
+        'ms',
+      ].join(' ')
+    },
+    { stream: { write: line => console.log(line.trimEnd()) } }
+  )
 )
 app.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -280,8 +294,20 @@ app.get('/done/:code', (req, res) => {
 })
 
 const adminRouter = express.Router()
+const adminAuthorization = Buffer.from(`Bearer ${config.ADMIN_KEY}`)
+adminRouter.use((req, res, next) => {
+  const authorization = Buffer.from(req.get('Authorization') ?? '')
+  if (
+    !config.ADMIN_KEY ||
+    authorization.length !== adminAuthorization.length ||
+    !crypto.timingSafeEqual(authorization, adminAuthorization)
+  ) {
+    return res.set('WWW-Authenticate', 'Bearer').sendStatus(401)
+  }
+  next()
+})
 for (const action of ['crawl', 'reset'] as const) {
-  adminRouter.get(`/${action}/:userId`, (req, res) => {
+  adminRouter.post(`/${action}/:userId`, (req, res) => {
     const { nbDays } = req.query
     let days: number | undefined
     if (nbDays !== undefined) {
@@ -293,7 +319,7 @@ for (const action of ['crawl', 'reset'] as const) {
     return res.redirect(`/done/${encrypt({ value: 1 })}`)
   })
 }
-app.use(`/admin/${config.ADMIN_KEY}`, adminRouter)
+app.use('/admin', adminRouter)
 
 app.get('/ask', (_req, res) => {
   if (!config.DISCUSSION) {
@@ -314,5 +340,13 @@ app.get('/', (req, res, next) => {
 })
 
 mountPages(app, config.REDIRECT_URI, state => callbacks.get(state)?.abort())
+
+// Express otherwise logs the original error, which may contain a request URL.
+const handleRequestError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) return next(new Error('Request failed after headers were sent'))
+  const status = error.status ?? error.statusCode
+  res.sendStatus(Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500)
+}
+app.use(handleRequestError)
 
 export default app

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, test as it } from 'node:test'
+import { format } from 'node:util'
 
 import type { InternalAxiosRequestConfig } from 'axios'
 import axios from 'axios'
@@ -250,13 +251,18 @@ it('retrying a partial playlist update publishes every expected track exactly on
       default: {
         PLAYLIST_NAME: playlistName,
         PLAYLIST_DESCRIPTION: playlistDescription,
+        ADMIN_KEY: 'fake-admin-key',
         CLIENT_ID: 'test',
         CLIENT_SECRET: 'test',
         REDIRECT_URI: 'https://music.example.org/callback',
       },
     },
   })
-  mock.method(express.application, 'listen', () => {})
+  const logs: string[] = []
+  const capture = (...args: unknown[]) => logs.push(format(...args))
+  const info = mock.method(console, 'log', capture)
+  const errors = mock.method(console, 'error', capture)
+  mock.method(express.application, 'listen', (_port: number, ready: () => void) => ready())
   mock.method(CronJob, 'from', () => {})
   await import('../index.ts')
   const { emitter } = (await import('../auth.ts')).default
@@ -264,6 +270,15 @@ it('retrying a partial playlist update publishes every expected track exactly on
   store.subscribe('listener', 'test-token', 'test-refresh-token')
 
   await updatePlaylist('listener')
+  info.mock.restore()
+  errors.mock.restore()
+  const output = logs.join('\n')
+  assert.match(output, /Listening on port 3000/)
+  assert.match(output, /Playlist update failed 408/)
+  assert.doesNotMatch(
+    output,
+    /fake-admin-key|listener|test-token|test-refresh-token|Simulated Spotify timeout|playlists\/radar/
+  )
   assert.deepEqual(spotify.albumPageOffsets, [0, 10])
   assert.ok(spotify.cover)
   assert.equal(spotify.cover.type, 'image/jpeg')

@@ -2,6 +2,7 @@ import type { Server } from 'node:http'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { after, before, test as it, mock } from 'node:test'
+import { format } from 'node:util'
 
 import type { InternalAxiosRequestConfig, RawAxiosResponseHeaders } from 'axios'
 import axios from 'axios'
@@ -62,7 +63,68 @@ before(async () => {
 })
 after(() => server[Symbol.asyncDispose]())
 
+const adminRequest = {
+  method: 'POST',
+  headers: { authorization: 'Bearer test-admin' },
+  redirect: 'manual',
+} as const
+
+it('logs route templates and statuses without request or account secrets', async ({
+  mock: testMock,
+}) => {
+  const logs: string[] = []
+  const capture = (...args: unknown[]) => logs.push(format(...args))
+  testMock.method(console, 'log', capture)
+  testMock.method(console, 'error', capture)
+  await fetch(`${origin}/admin/crawl/private-id?nbDays=7`, adminRequest)
+  for (const path of [
+    '/admin/test-admin/crawl/private-id?nbDays=7',
+    '/admin/wrong-key/reset/private-id',
+    '/callback?code=private-code&state=private-state',
+    '/done/private-result',
+    '/unknown/private-path?token=private-token',
+    '/admin/test-admin/reset/%FFprivate-id',
+  ]) {
+    await fetch(origin + path, { redirect: 'manual' })
+  }
+  respond = async config => respondToSignIn(config, 'private-account')
+  assert.equal((await signIn('connect')).status, 302)
+  store.removeUser('private-account')
+  respond = async config => {
+    throw spotifyError(config, 502, { error_description: 'private-error' })
+  }
+  assert.equal((await signIn('connect')).status, 502)
+  const output = logs.join('\n')
+  assert.match(output, /POST \/crawl\/:userId 302/)
+  assert.match(output, /GET \/callback 502/)
+  assert.match(output, /GET - 404/)
+  assert.doesNotMatch(
+    output,
+    /private-|test-admin|wrong-key|test-code|new-access|new-refresh|127\.0\.0\.1|\?/
+  )
+})
+
 for (const action of ['crawl', 'reset']) {
+  it(`admin ${action} requires a POST with the configured bearer key`, async ({
+    mock: testMock,
+  }) => {
+    const emit = testMock.method(auth.emitter, 'emit')
+    const url = `${origin}/admin/${action}/listener`
+    for (const authorization of ['', 'test-admin', 'Basic test-admin', 'Bearer fake-admin']) {
+      const response = await fetch(url, {
+        ...adminRequest,
+        headers: authorization ? { authorization } : {},
+      })
+      assert.equal(response.status, 401)
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer')
+    }
+    const legacy = `${origin}/admin/test-admin/${action}/listener`
+    assert.equal((await fetch(legacy)).status, 401)
+    assert.equal((await fetch(legacy, adminRequest)).status, 404)
+    assert.equal((await fetch(url, { ...adminRequest, method: 'GET' })).status, 404)
+    assert.equal(emit.mock.callCount(), 0)
+  })
+
   it(`admin ${action} preserves the default or forwards valid days`, async ({ mock: testMock }) => {
     const emit = testMock.method(auth.emitter, 'emit')
     for (const [query, days] of [
@@ -71,9 +133,7 @@ for (const action of ['crawl', 'reset']) {
       ['?nbDays=365', 365],
       ['?nbDays=007', 7],
     ] as const) {
-      const response = await fetch(`${origin}/admin/test-admin/${action}/listener${query}`, {
-        redirect: 'manual',
-      })
+      const response = await fetch(`${origin}/admin/${action}/listener${query}`, adminRequest)
       assert.equal(response.status, 302)
       assert.deepEqual(
         emit.mock.calls.map(call => call.arguments),
@@ -100,8 +160,8 @@ for (const action of ['crawl', 'reset']) {
       '1&nbDays=2',
     ]) {
       const response = await fetch(
-        `${origin}/admin/test-admin/${action}/listener?nbDays=${value}`,
-        { redirect: 'manual' }
+        `${origin}/admin/${action}/listener?nbDays=${value}`,
+        adminRequest
       )
       assert.equal(response.status, 400, value)
       assert.equal(emit.mock.callCount(), 0, value)

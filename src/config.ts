@@ -1,5 +1,3 @@
-import crypto from 'node:crypto'
-
 import { cleanEnv, str, url } from 'envalid'
 
 export default cleanEnv(process.env, {
@@ -10,7 +8,7 @@ export default cleanEnv(process.env, {
     devDefault: 'http://127.0.0.1:3000/callback',
   }),
   DISCUSSION: str({ default: '' }),
-  ADMIN_KEY: str({ default: crypto.randomBytes(4).toString('hex') }),
+  ADMIN_KEY: str({ default: '' }),
   PLAYLIST_NAME: str({ default: 'Real Release Radar', devDefault: '[DEV] Real Release Radar' }),
   PLAYLIST_DESCRIPTION: str({
     default:

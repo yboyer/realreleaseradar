@@ -51,6 +51,20 @@ docker run --name releaseradar \
 
 For a local instance, open [127.0.0.1:3000](http://127.0.0.1:3000) and follow the [playlist setup steps](#get-your-first-playlist) there. Keep the container running for Friday updates.
 
+### Admin requests
+
+Set a strong, private `ADMIN_KEY` on the server to enable admin requests. For Docker, pass `-e ADMIN_KEY` to the container after exporting the key. Without a key, admin requests are rejected.
+
+Use an HTTP client with bearer authentication over HTTPS. Replace the example host and listener ID. Keep the key out of URLs and bookmarks.
+
+```http
+POST /admin/crawl/listener-id?nbDays=7 HTTP/1.1
+Host: music.example.org
+Authorization: Bearer <ADMIN_KEY>
+```
+
+Use `crawl` for a playlist update. Use `reset` only to clear the listener's saved artist list, publication history and pending update before starting a new search. Both actions accept an optional `nbDays` from 1 to 365 (default 14). A 302 redirect acknowledges the request before the update finishes. Old GET bookmarks no longer work.
+
 ### Spotify authorization and rate limits
 
 After upgrading, each existing listener should open Real Release Radar and choose **Connect with Spotify** to grant `playlist-read-private`. This lets the app find the listener's existing playlist. It creates a public playlist when needed. [Spotify playlist migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
