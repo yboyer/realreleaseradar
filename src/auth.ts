@@ -9,7 +9,7 @@ import morgan from 'morgan'
 import type { FollowedArtists } from './api.ts'
 import API from './api.ts'
 import config from './config.ts'
-import { mountPages, setProfileCookie } from './pages.ts'
+import { mountPages, requireSameOrigin, setProfileCookie } from './pages.ts'
 import { requestTokens } from './tools.ts'
 import { includesGuestAppearances } from './track-selection.ts'
 import usersDb from './users/db.ts'
@@ -152,6 +152,13 @@ const actions = {
 
 const actionNames = Object.keys(actions) as (keyof typeof actions)[]
 
+const sameOrigin = requireSameOrigin(config.REDIRECT_URI)
+app.get(['/connect', '/unsubscribe'], (_req, res) => res.redirect('/'))
+app.post('/connect', sameOrigin, express.urlencoded({ extended: false }), (req, res) => {
+  if (req.body?.terms !== 'accepted') return res.status(400).send('Please accept the terms of use.')
+  return startAuthorization(req, res)
+})
+
 app.post('/createNow', startAuthorization)
 app.post('/unsubscribe', (req, res) => {
   if (req.get('Origin') !== new URL(config.REDIRECT_URI).origin) return res.sendStatus(403)
@@ -159,10 +166,7 @@ app.post('/unsubscribe', (req, res) => {
   if (typeof account !== 'string' || !account) return res.sendStatus(401)
   return startAuthorization(req, res)
 })
-app.get(
-  actionNames.filter(k => k !== 'createNow' && k !== 'unsubscribe').map(k => `/${k}`),
-  startAuthorization
-)
+app.get(['/subscribe', '/toggleFeaturing'], startAuthorization)
 
 function startAuthorization(req: Request, res: Response) {
   const state = crypto.randomBytes(32).toString('hex')
@@ -282,10 +286,6 @@ app.get('/ask', (_req, res) => {
   res.redirect(config.DISCUSSION)
 })
 
-mountPages(app)
-
-app.get('/{*splat}', (_req, res) => {
-  res.redirect('/')
-})
+mountPages(app, config.REDIRECT_URI)
 
 export default app

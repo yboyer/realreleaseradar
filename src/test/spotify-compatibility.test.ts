@@ -109,8 +109,36 @@ for (const action of ['crawl', 'reset']) {
   })
 }
 
+it('requires explicit acceptance before starting Spotify authorization', async () => {
+  const connect = `${origin}/connect`
+  const direct = await fetch(connect, { redirect: 'manual' })
+  assert.equal(direct.headers.get('location'), '/')
+  for (const body of ['', 'terms=false', 'terms=accepted&terms=false']) {
+    const response = await fetch(connect, {
+      method: 'POST',
+      headers: { origin: new URL(redirectUri).origin },
+      body: new URLSearchParams(body),
+      redirect: 'manual',
+    })
+    assert.equal(response.status, 400)
+    assert.equal(response.headers.has('set-cookie'), false)
+  }
+  const crossOrigin = await fetch(connect, {
+    method: 'POST',
+    headers: { origin: 'https://other.example' },
+    body: new URLSearchParams({ terms: 'accepted' }),
+    redirect: 'manual',
+  })
+  assert.equal(crossOrigin.status, 403)
+})
+
 async function signIn(action: string) {
-  const start = await fetch(`${origin}/${action}`, { redirect: 'manual' })
+  const start = await fetch(`${origin}/${action}`, {
+    method: action === 'connect' ? 'POST' : 'GET',
+    headers: { origin: new URL(redirectUri).origin },
+    body: action === 'connect' ? new URLSearchParams({ terms: 'accepted' }) : undefined,
+    redirect: 'manual',
+  })
   assert.equal(start.status, 302)
   const url = new URL(start.headers.get('location') ?? '')
   assert.equal(url.origin + url.pathname, 'https://accounts.spotify.com/authorize')

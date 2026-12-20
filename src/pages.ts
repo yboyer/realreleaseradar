@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import type { Express, Response } from 'express'
+import type { Express, RequestHandler, Response } from 'express'
 import express from 'express'
 
 import type { User } from './storage.ts'
@@ -57,12 +57,30 @@ function readProfile(cookie: unknown) {
   }
 }
 
-function mountPages(app: Express) {
+function requireSameOrigin(redirectUri: string): RequestHandler {
+  const origin = new URL(redirectUri).origin
+  return (req, res, next) => {
+    if (req.get('Origin') !== origin) return res.sendStatus(403)
+    next()
+  }
+}
+
+function mountPages(app: Express, redirectUri: string) {
+  const homeUrl = new URL('/', redirectUri).href
   app.set('views', path.join(import.meta.dirname, 'views'))
   app.set('view engine', 'ejs')
 
+  app.get('/privacy', (_req, res) => {
+    res.render('legal', { page: 'privacy', title: 'Privacy policy', homeUrl })
+  })
+
+  app.get('/terms', (_req, res) => {
+    res.render('legal', { page: 'terms', title: 'Terms of use', homeUrl })
+  })
+
   app.get('/', (req, res) => {
     res.render('index', {
+      homeUrl,
       profile: readProfile(req.cookies.user),
       phase: playlistPhase(req.signedCookies?.playlistAccount),
     })
@@ -93,4 +111,4 @@ function mountPages(app: Express) {
   app.use(express.static(path.join(import.meta.dirname, 'public')))
 }
 
-export { mountPages, setProfileCookie }
+export { mountPages, requireSameOrigin, setProfileCookie }

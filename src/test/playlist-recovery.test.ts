@@ -252,6 +252,7 @@ it('retrying a partial playlist update publishes every expected track exactly on
         PLAYLIST_DESCRIPTION: playlistDescription,
         CLIENT_ID: 'test',
         CLIENT_SECRET: 'test',
+        REDIRECT_URI: 'https://music.example.org/callback',
       },
     },
   })

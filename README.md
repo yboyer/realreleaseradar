@@ -16,7 +16,7 @@
 
 ## Get your first playlist
 
-1. Open [Real Release Radar](https://spotify.yboyer.dev) and select **Connect with Spotify**.
+1. Open [Real Release Radar](https://spotify.yboyer.dev), read and accept the **Terms of use**, then select **Connect with Spotify**.
 2. Select **Create now** to check for releases right away.
 3. Select **Enable weekly updates** to refresh the same playlist every Friday.
 
