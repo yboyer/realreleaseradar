@@ -55,7 +55,9 @@ For a local instance, open [127.0.0.1:3000](http://127.0.0.1:3000) and follow th
 
 After upgrading, each existing listener should open Real Release Radar and choose **Connect with Spotify** to grant `playlist-read-private`. This lets the app find the listener's existing playlist. It creates a public playlist when needed. [Spotify playlist migration guide](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide)
 
-Spotify refresh tokens expire six months after authorization. If Spotify returns `invalid_grant`, scheduled updates pause for that listener. Choose **Connect with Spotify** again to resume. The subscription, preferences, playlist ID, published tracks and any pending update are preserved. [Spotify refresh token expiration](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)
+In production the app checks Spotify access daily at 03:00 server time for all accounts with a refresh token, including listeners without weekly updates. A playlist check also refreshes access. When Spotify explicitly reports a revoked refresh token, the app deletes the account and its related SQLite records. The Spotify playlist stays in place. Temporary errors and rate limits may delay detection.
+
+Spotify also returns `invalid_grant` for expired tokens. If the response does not explicitly identify revocation, the app discards the tokens and keeps the account for reconnection. Choose **Connect with Spotify** again to resume. [Spotify refresh token expiration](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)
 
 Development Mode apps owned by the same developer share request quotas. When Spotify returns `429` with `QUOTA_EXCEEDED`, the current update stops. A later run can resume it. For ordinary rate limits the app waits for the interval in `Retry-After` before retrying. [Spotify quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
 

@@ -138,6 +138,18 @@ export default function openStore(directory: string) {
         .all()
         .map(row => row.id as string)
     },
+    authorizedIds() {
+      return db
+        .prepare('SELECT id FROM users WHERE refresh_token IS NOT NULL')
+        .all()
+        .map(row => row.id as string)
+    },
+    removeIfTokenMatches(id: string, refreshToken: string) {
+      return (
+        db.prepare('DELETE FROM users WHERE id = ? AND refresh_token = ?').run(id, refreshToken)
+          .changes > 0
+      )
+    },
     updateTokens(
       id: string,
       expectedRefreshToken: string | null,

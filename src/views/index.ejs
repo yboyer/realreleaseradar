@@ -65,7 +65,7 @@
             <% if (profile.subscribed) { %>
               <p>Subscription active. We check for new releases every Friday.</p>
             <% } %>
-            <form class="preference" method="get" action="/toggleFeaturing">
+            <form class="preference" method="post" action="/toggleFeaturing">
               <button type="submit" class="switch" role="switch" aria-checked="<%= profile.includeFeaturing %>"
                 aria-describedby="featuring-hint" <%= profile.subscribed ? '' : 'disabled' %>>
                 Include featured appearances
@@ -79,7 +79,7 @@
               <p role="status"<% if (phase !== 'noNewTracks') { %> hidden<% } %>>No new tracks found. Your playlist is unchanged.</p>
             </form>
             <script src="/playlist-status.js" defer></script>
-            <form method="<%= profile.subscribed ? 'post' : 'get' %>" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
+            <form method="post" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
               <button type="submit" class="button secondary">
                 <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates' %>
               </button>

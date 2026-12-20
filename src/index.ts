@@ -10,7 +10,7 @@ import API from './api.ts'
 import auth from './auth.ts'
 import config from './config.ts'
 import { activeJobs, clearSearchResult, reportEmptySearch } from './playlist-job.ts'
-import { refresh } from './tools.ts'
+import { checkAuthorizations, refresh } from './tools.ts'
 import { includesGuestAppearances, isInReleaseWindow, selectTrackUris } from './track-selection.ts'
 import usersDb from './users/db.ts'
 
@@ -340,6 +340,7 @@ const updatePlaylist = async (
     usersDb.finishPublication(user, publication, { albumIds, trackUris })
   } catch (crawlErr) {
     if (job.controller.signal.aborted) return false
+    if ((crawlErr as ApiError).code === 'invalid_grant') return false
     job.phase = 'updating'
     crawler.error(crawlErr)
     const status = (crawlErr as ApiError).status
@@ -413,6 +414,7 @@ const start = async () => {
 }
 
 if (process.env.NODE_ENV === 'production') {
+  CronJob.from({ cronTime: '0 3 * * *', onTick: checkAuthorizations, start: true })
   CronJob.from({ cronTime: '0 0 * * 5', onTick: start, start: true })
 }
 

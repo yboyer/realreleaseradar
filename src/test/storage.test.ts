@@ -136,6 +136,29 @@ it('a malformed legacy file rolls back the import and permits a corrected retry'
   }
 })
 
+it('only deletes records for the matching authorization, including one-time listeners', () => {
+  const store = openStore(':memory:')
+  try {
+    store.connect('once', 'Listener', null, 1, 'access', 'new')
+    store.subscribe('weekly', 'access', 'other')
+    store.replaceArtists('once', new Map([['artist', 'Artist']]))
+    const publication = { albumIds: ['album'], trackUris: ['track'] }
+    store.savePublication('once', publication)
+    store.finishPublication('once', publication)
+    store.savePublication('once', publication)
+    assert.deepEqual(new Set(store.authorizedIds()), new Set(['once', 'weekly']))
+    assert.equal(store.removeIfTokenMatches('once', 'old'), false)
+    assert.deepEqual(store.getUser('once')?.pendingPublication, publication)
+    assert.equal(store.removeIfTokenMatches('once', 'new'), true)
+    assert.equal(store.getUser('once'), null)
+    assert.equal(store.publishedAlbums('once').size, 0)
+    assert.equal(store.publishedTracks('once').size, 0)
+    assert.deepEqual(store.authorizedIds(), ['weekly'])
+  } finally {
+    store.close()
+  }
+})
+
 it('updating a profile and renewing tokens preserve the subscription and pending playlist', () => {
   const store = openStore(':memory:')
   const publication = { albumIds: ['album'], trackUris: ['track'] }

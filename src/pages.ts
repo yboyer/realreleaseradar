@@ -6,6 +6,9 @@ import express from 'express'
 import type { User } from './storage.ts'
 import { activeJobs, playlistPhase } from './playlist-job.ts'
 
+export const stateKey = 'spotify_auth_state'
+export const actionKey = 'rrr_action'
+
 function setProfileCookie(
   res: Response,
   user:
@@ -65,7 +68,12 @@ function requireSameOrigin(redirectUri: string): RequestHandler {
   }
 }
 
-function mountPages(app: Express, redirectUri: string) {
+function mountPages(
+  app: Express,
+  redirectUri: string,
+  cancelAuthorization?: (state: string) => void
+) {
+  const sameOrigin = requireSameOrigin(redirectUri)
   const homeUrl = new URL('/', redirectUri).href
   app.set('views', path.join(import.meta.dirname, 'views'))
   app.set('view engine', 'ejs')
@@ -90,7 +98,7 @@ function mountPages(app: Express, redirectUri: string) {
     res.json({ phase: playlistPhase(req.signedCookies?.playlistAccount) })
   })
 
-  app.post('/cancel', (req, res) => {
+  app.post('/cancel', sameOrigin, (req, res) => {
     const job = activeJobs.get(req.signedCookies?.playlistAccount)
     if (job?.phase === 'searching') {
       job.phase = 'cancelling'
@@ -99,9 +107,13 @@ function mountPages(app: Express, redirectUri: string) {
     res.redirect(303, '/')
   })
 
-  app.post('/logout', (_req, res) => {
+  app.post('/logout', sameOrigin, (req, res) => {
+    const state = req.signedCookies[stateKey]
+    if (typeof state === 'string') cancelAuthorization?.(state)
     res.clearCookie('user')
     res.clearCookie('playlistAccount')
+    res.clearCookie(stateKey)
+    res.clearCookie(actionKey)
     res.redirect(303, '/')
   })
 

@@ -32,7 +32,7 @@ mock.module(import.meta.resolve('axios'), {
     }),
   },
 })
-const { refresh } = await import('../tools.ts')
+const { checkAuthorizations, refresh } = await import('../tools.ts')
 const { default: auth } = await import('../auth.ts')
 const { default: API } = await import('../api.ts')
 
@@ -130,12 +130,106 @@ it('requires explicit acceptance before starting Spotify authorization', async (
     redirect: 'manual',
   })
   assert.equal(crossOrigin.status, 403)
+  for (const action of ['subscribe', 'toggleFeaturing', 'createNow']) {
+    const response = await fetch(`${origin}/${action}`, {
+      method: 'POST',
+      headers: { origin: new URL(redirectUri).origin },
+      redirect: 'manual',
+    })
+    assert.equal(response.status, 401)
+  }
 })
 
-async function signIn(action: string) {
-  const start = await fetch(`${origin}/${action}`, {
-    method: action === 'connect' ? 'POST' : 'GET',
+it('rejects user actions without a trusted POST', async () => {
+  for (const action of [
+    'connect',
+    'createNow',
+    'subscribe',
+    'unsubscribe',
+    'toggleFeaturing',
+    'cancel',
+    'logout',
+  ]) {
+    const url = `${origin}/${action}`
+    const direct = await fetch(url, { redirect: 'manual' })
+    assert.ok([302, 404].includes(direct.status))
+    assert.ok([null, '/'].includes(direct.headers.get('location')))
+    assert.equal(direct.headers.has('set-cookie'), false)
+    for (const source of [undefined, 'null', 'https://other.example']) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: source ? { origin: source } : {},
+        redirect: 'manual',
+      })
+      assert.equal(response.status, 403, action)
+      assert.equal(response.headers.has('set-cookie'), false)
+    }
+  }
+})
+
+it('protects both OAuth cookies and rejects unsigned state', async () => {
+  const start = await fetch(`${origin}/connect`, {
+    method: 'POST',
     headers: { origin: new URL(redirectUri).origin },
+    body: new URLSearchParams({ terms: 'accepted' }),
+    redirect: 'manual',
+  })
+  const cookies = start.headers.getSetCookie()
+  assert.equal(cookies.length, 2)
+  for (const cookie of cookies) {
+    assert.match(cookie, /^(spotify_auth_state|rrr_action)=s%3A/)
+    assert.match(cookie, /; HttpOnly/)
+    assert.match(cookie, /; SameSite=Lax/)
+  }
+  const state = new URL(start.headers.get('location') ?? '').searchParams.get('state')
+  assert.ok(state)
+  const action = cookies.find(cookie => cookie.startsWith('rrr_action='))
+  assert.ok(action)
+  const callback = await fetch(`${origin}/callback?code=test-code&state=${state}`, {
+    headers: { cookie: `spotify_auth_state=${state}; ${action.split(';')[0]}` },
+    redirect: 'manual',
+  })
+  assert.match(callback.headers.get('location') ?? '', /^\/done\//)
+  assert.equal(callback.headers.has('set-cookie'), false)
+})
+
+it('clears both OAuth cookies so a pending connect cannot finish after logout', async () => {
+  const trusted = new URL(redirectUri).origin
+  const start = await fetch(`${origin}/connect`, {
+    method: 'POST',
+    headers: { origin: trusted },
+    body: new URLSearchParams({ terms: 'accepted' }),
+    redirect: 'manual',
+  })
+  const pending = start.headers.getSetCookie().map(value => value.split(';')[0])
+  const state = new URL(start.headers.get('location') ?? '').searchParams.get('state')
+  assert.ok(state)
+  const logout = await fetch(`${origin}/logout`, {
+    method: 'POST',
+    headers: { origin: trusted, cookie: pending.join('; ') },
+    redirect: 'manual',
+  })
+  const cleared = logout.headers
+    .getSetCookie()
+    .filter(value => value.includes('=; Path=/; Expires='))
+    .map(value => value.split('=')[0])
+  assert.deepEqual(
+    new Set(cleared),
+    new Set(['user', 'playlistAccount', 'spotify_auth_state', 'rrr_action'])
+  )
+  const remaining = pending.filter(value => !cleared.includes(value.split('=')[0]))
+  const late = await fetch(`${origin}/callback?code=fake&state=${state}`, {
+    headers: { cookie: remaining.join('; ') },
+    redirect: 'manual',
+  })
+  assert.match(late.headers.get('location') ?? '', /^\/done\//)
+  assert.equal(late.headers.has('set-cookie'), false)
+})
+
+async function signIn(action: string, session = '') {
+  const start = await fetch(`${origin}/${action}`, {
+    method: 'POST',
+    headers: { origin: new URL(redirectUri).origin, cookie: session },
     body: action === 'connect' ? new URLSearchParams({ terms: 'accepted' }) : undefined,
     redirect: 'manual',
   })
@@ -160,7 +254,17 @@ async function signIn(action: string) {
     code: 'test-code',
     state: url.searchParams.get('state') ?? '',
   })
-  return fetch(`${origin}/callback?${query}`, { headers: { cookie }, redirect: 'manual' })
+  return fetch(`${origin}/callback?${query}`, {
+    headers: { cookie: [session, cookie].filter(Boolean).join('; ') },
+    redirect: 'manual',
+  })
+}
+
+async function connectAccount() {
+  const response = await signIn('connect')
+  const cookie = response.headers.getSetCookie().find(value => value.startsWith('playlistAccount='))
+  assert.ok(cookie)
+  return cookie.split(';')[0]
 }
 
 function respondToSignIn(config: InternalAxiosRequestConfig, id: string) {
@@ -181,12 +285,9 @@ it('unsubscribe requires a same-origin POST and the same account throughout OAut
   const other = 'other-listener'
   async function subscribe(account: string) {
     respond = async config => respondToSignIn(config, account)
-    const response = await signIn('subscribe')
-    const cookie = response.headers
-      .getSetCookie()
-      .find(value => value.startsWith('playlistAccount='))
-    assert.ok(cookie)
-    return cookie.split(';')[0]
+    const cookie = await connectAccount()
+    assert.equal((await signIn('subscribe', cookie)).status, 302)
+    return cookie
   }
   const cookie = await subscribe(id)
   const otherCookie = await subscribe(other)
@@ -257,6 +358,55 @@ it('refresh stores a rotated token and keeps it across renewals and temporary er
   assert.ok(store.subscribedIds().includes(id))
 })
 
+it('daily checks remove revoked one-time listeners and keep accounts after temporary failures', async () => {
+  const id = 'one-time'
+  respond = async config => respondToSignIn(config, id)
+  const login = await signIn('connect')
+  const cookie = login.headers
+    .getSetCookie()
+    .map(value => value.split(';')[0])
+    .join('; ')
+  store.subscribe('temporary', 'access', 'temporary-refresh')
+  store.connect(id, 'Listener', null, 2, 'access', 'revoked-refresh')
+  respond = async config => {
+    const token = new URLSearchParams(config.data).get('refresh_token')
+    if (token === 'temporary-refresh') throw spotifyError(config, 503, {})
+    if (token === 'revoked-refresh') {
+      throw spotifyError(config, 400, {
+        error: 'invalid_grant',
+        error_description: 'Refresh token revoked',
+      })
+    }
+    return { data: { access_token: 'valid' } }
+  }
+  await checkAuthorizations()
+  assert.equal(store.getUser(id), null)
+  assert.equal(store.getUser('temporary')?.refresh_token, 'temporary-refresh')
+  const home = await fetch(origin, { headers: { cookie } })
+  assert.match(await home.text(), /Connect with Spotify/)
+  assert.match(home.headers.get('set-cookie') ?? '', /user=; Path=\//)
+})
+
+it('shows sign-in for an expired subscription even with a cached active profile', async () => {
+  const id = 'cached-subscriber'
+  store.subscribe(id, 'first', 'old')
+  respond = async config => respondToSignIn(config, id)
+  const login = await signIn('connect')
+  const cookie = login.headers
+    .getSetCookie()
+    .map(value => value.split(';')[0])
+    .join('; ')
+  const home = () => fetch(origin, { headers: { cookie } })
+  assert.match(await (await home()).text(), /Subscription active/)
+  assert.ok(store.updateTokens(id, 'new-refresh', null, null))
+  const expired = await home()
+  const html = await expired.text()
+  assert.match(html, /Connect with Spotify/)
+  assert.doesNotMatch(html, /Subscription active/)
+  assert.ok(store.getUser(id)?.subscribed)
+  store.removeUser(id)
+})
+
 it('an expired authorization pauses only that listener and signing in resumes their pending playlist', async () => {
   const id = 'expired'
   const published = { albumIds: ['previous-album'], trackUris: ['previous-track'] }
@@ -272,7 +422,7 @@ it('an expired authorization pauses only that listener and signing in resumes th
   const expired = mock.fn(async (config: InternalAxiosRequestConfig) => {
     throw spotifyError(config, 400, {
       error: 'invalid_grant',
-      error_description: 'Refresh token revoked',
+      error_description: 'Refresh token expired',
     })
   })
   respond = expired
@@ -314,11 +464,16 @@ it('an expired authorization pauses only that listener and signing in resumes th
 
 it('a late refresh response cannot overwrite a new authorization', async () => {
   const id = 'reconnected'
-  for (const expired of [true, false]) {
+  for (const outcome of ['revoked', 'invalid', 'success']) {
     store.subscribe(id, 'old-access', 'old-refresh')
     respond = async config => {
       store.subscribe(id, 'fresh-access', 'fresh-refresh')
-      if (expired) throw spotifyError(config, 400, { error: 'invalid_grant' })
+      if (outcome !== 'success') {
+        throw spotifyError(config, 400, {
+          error: 'invalid_grant',
+          error_description: outcome === 'revoked' ? 'Refresh token revoked' : undefined,
+        })
+      }
       return { data: { access_token: 'late-access', refresh_token: 'late-refresh' } }
     }
     assert.equal(await refresh(id), 'fresh-access')
@@ -333,11 +488,12 @@ it('subscribing and changing guest appearances save settings without playlist wo
   respond = async config => respondToSignIn(config, id)
   const emit = testMock.method(auth.emitter, 'emit')
 
-  assert.equal((await signIn('subscribe')).status, 302)
+  const cookie = await connectAccount()
+  assert.equal((await signIn('subscribe', cookie)).status, 302)
   assert.ok(store.subscribedIds().includes(id))
 
   for (const enabled of [false, true]) {
-    assert.equal((await signIn('toggleFeaturing')).status, 302)
+    assert.equal((await signIn('toggleFeaturing', cookie)).status, 302)
     const account = store.getUser(id)
     assert.ok(account)
     assert.equal(account.appears_on, enabled)
@@ -412,3 +568,57 @@ it('Spotify receives an accepted batch only once when its response fails', async
   await assert.rejects(api.post('playlists/radar/items', { uris }), { status: 503 })
   assert.deepEqual(tracks, uris)
 })
+
+for (const endpoint of [
+  'https://accounts.spotify.com/api/token',
+  'me',
+  'me/following?type=artist&limit=1',
+]) {
+  it(`logout cancels a callback waiting on ${endpoint}`, { timeout: 5000 }, async () => {
+    const headers = { origin: new URL(redirectUri).origin }
+    const start = await fetch(`${origin}/connect`, {
+      method: 'POST',
+      headers,
+      body: new URLSearchParams({ terms: 'accepted' }),
+      redirect: 'manual',
+    })
+    const state = new URL(start.headers.get('location') ?? '').searchParams.get('state')
+    assert.ok(state)
+    const cookie = start.headers
+      .getSetCookie()
+      .map(value => value.split(';')[0])
+      .join('; ')
+    const reached = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const id = 'cancelled-account'
+    respond = async config => {
+      if (config.url === endpoint) {
+        reached.resolve()
+        await resume.promise
+      }
+      return respondToSignIn(config, id)
+    }
+    const callback = fetch(`${origin}/callback?code=fake&state=${state}`, {
+      headers: { cookie },
+      redirect: 'manual',
+    })
+    try {
+      await Promise.race([
+        reached.promise,
+        callback.then(() => assert.fail('Callback finished before logout')),
+      ])
+      const logout = await fetch(`${origin}/logout`, {
+        headers: { ...headers, cookie },
+        method: 'POST',
+        redirect: 'manual',
+      })
+      assert.equal(logout.status, 303)
+    } finally {
+      resume.resolve()
+    }
+    const result = await callback
+    assert.equal(result.status, 302)
+    assert.doesNotMatch(result.headers.get('set-cookie') ?? '', /user=|playlistAccount=/)
+    assert.equal(store.getUser(id), null)
+  })
+}
