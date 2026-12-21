@@ -6,14 +6,54 @@
     <meta name="color-scheme" content="light dark">
     <link rel="icon" href="/logo-light.svg" type="image/svg+xml">
     <link rel="icon" href="/logo-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+    <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css">
-    <title><%= locals.profile ? 'Playlist settings · Real Release Radar' : 'Real Release Radar' %></title>
+    <% if (locals.profile) { %>
+      <title>Playlist settings · Real Release Radar</title>
+    <% } else { %>
+      <% const title = 'Real Release Radar – Spotify Release Radar Alternative' %>
+      <% const description = 'Get new singles and full albums from the artists you follow in one Spotify playlist. Optional Friday updates. Free and open source.' %>
+      <% const imageUrl = homeUrl + 'share.png' %>
+      <% const imageAlt = 'Real Release Radar playlist cover beside the project name on a light background' %>
+      <title><%= title %></title>
+      <meta name="description" content="<%= description %>">
+      <link rel="canonical" href="<%= homeUrl %>">
+      <meta property="og:type" content="website">
+      <meta property="og:title" content="<%= title %>">
+      <meta property="og:description" content="<%= description %>">
+      <meta property="og:url" content="<%= homeUrl %>">
+      <meta property="og:image" content="<%= imageUrl %>">
+      <meta property="og:image:width" content="1200">
+      <meta property="og:image:height" content="630">
+      <meta property="og:image:alt" content="<%= imageAlt %>">
+      <meta name="twitter:card" content="summary_large_image">
+      <meta name="twitter:title" content="<%= title %>">
+      <meta name="twitter:description" content="<%= description %>">
+      <meta name="twitter:image" content="<%= imageUrl %>">
+      <meta name="twitter:image:alt" content="<%= imageAlt %>">
+      <script type="application/ld+json">
+        <%- JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'Real Release Radar', url: homeUrl }) %>
+      </script>
+    <% } %>
   </head>
   <body>
     <% const profile = locals.profile %>
     <div class="page">
       <main class="spread<%= profile ? ' settings' : '' %>">
-        <img class="cover" src="/playlist-cover.jpg" width="640" height="640" alt="<%= profile ? 'Real Release Radar playlist cover' : '' %>">
+        <% if (profile) { %>
+          <img class="cover" src="/playlist-cover.jpg" width="640" height="640" alt="Real Release Radar playlist cover">
+        <% } else { %>
+          <a class="example-playlist" href="https://open.spotify.com/playlist/2wZEvRyE35ldaeh8dpDTnV" target="_blank" rel="noopener" aria-label="View example playlist on Spotify (opens in a new tab)">
+            <img class="cover" src="/playlist-cover.jpg" width="640" height="640" alt="">
+            <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+              <path id="playlist-arrow" d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+            <span>
+              View example playlist
+              <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><use href="#playlist-arrow"/></svg>
+            </span>
+          </a>
+        <% } %>
         <div>
           <% if (profile) { %>
             <h1>Playlist settings</h1>
@@ -31,7 +71,7 @@
             <% if (profile.subscribed) { %>
               <p>Subscription active. We check for new releases every Friday.</p>
             <% } %>
-            <form class="preference" method="get" action="/toggleFeaturing">
+            <form class="preference" method="post" action="/toggleFeaturing">
               <button type="submit" class="switch" role="switch" aria-checked="<%= profile.includeFeaturing %>"
                 aria-describedby="featuring-hint" <%= profile.subscribed ? '' : 'disabled' %>>
                 Include featured appearances
@@ -41,30 +81,44 @@
             </form>
             <% const labels = { idle: 'Create now', noNewTracks: 'Create now', searching: 'Cancel', cancelling: 'Cancelling…', updating: 'Updating…' } %>
             <form class="create-now" method="post" action="<%= phase === 'searching' ? '/cancel' : '/createNow' %>" data-labels="<%= JSON.stringify(labels) %>">
-              <button type="submit" class="button <%= profile.subscribed ? 'primary' : 'secondary' %>" <%= ['updating', 'cancelling'].includes(phase) ? 'disabled' : '' %>><span aria-live="polite"><%= labels[phase] %></span></button>
+              <button type="submit" class="button primary" <%= ['updating', 'cancelling'].includes(phase) ? 'disabled' : '' %>><span aria-live="polite"><%= labels[phase] %></span></button>
               <p role="status"<% if (phase !== 'noNewTracks') { %> hidden<% } %>>No new tracks found. Your playlist is unchanged.</p>
             </form>
             <script src="/playlist-status.js" defer></script>
-            <form method="<%= profile.subscribed ? 'post' : 'get' %>" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
-              <button type="submit" class="button <%= profile.subscribed ? 'secondary' : 'primary' %>">
-                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates' %>
+            <form method="post" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
+              <button type="submit" class="button secondary">
+                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates on Fridays' %>
               </button>
             </form>
           <% } else { %>
             <h1>Real Release Radar</h1>
-            <p class="intro">All new releases from the artists you follow, every Friday.</p>
-            <a class="button primary" href="/connect">
-              <img src="/logo-light.svg" width="22" height="22" alt="">
-              Connect with Spotify
-            </a>
+            <p class="intro">New singles and full albums from the artists you follow, in one Spotify playlist.</p>
+            <form class="connect" method="post" action="/connect">
+              <div class="agreement">
+                <input type="checkbox" id="terms" name="terms" value="accepted" required>
+                <label for="terms">I agree to the <a href="/terms">Terms of use</a>.</label>
+              </div>
+              <button type="submit" class="button primary">
+                <img src="/logo-light.svg" width="22" height="22" alt="">
+                Connect with Spotify
+              </button>
+            </form>
+            <details class="permissions">
+              <summary>Why Spotify permissions?</summary>
+              <p>Real Release Radar checks which artists you follow and creates a public playlist. It needs access to your playlists, including private ones, to find that playlist again. It also needs permission to update the tracks and upload the cover.</p>
+            </details>
           <% } %>
         </div>
       </main>
       <footer>
         <a class="source" href="https://github.com/yboyer/realreleaseradar" rel="noopener" target="_blank">
-          <img src="/github.svg" width="18" height="18" alt="">
+          <img src="/github.svg" width="16" height="16" alt="">
           Source on GitHub
         </a>
+        <nav aria-label="Legal">
+          <a href="/privacy">Privacy policy</a>
+          <a href="/terms">Terms of use</a>
+        </nav>
         <% if (profile) { %>
           <form method="post" action="/logout"><button class="logout" type="submit">Log out</button></form>
         <% } %>

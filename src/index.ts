@@ -10,7 +10,7 @@ import API from './api.ts'
 import auth from './auth.ts'
 import config from './config.ts'
 import { activeJobs, clearSearchResult, reportEmptySearch } from './playlist-job.ts'
-import { refresh } from './tools.ts'
+import { checkAuthorizations, refresh } from './tools.ts'
 import { includesGuestAppearances, isInReleaseWindow, selectTrackUris } from './track-selection.ts'
 import usersDb from './users/db.ts'
 
@@ -40,11 +40,12 @@ class SpotifyCrawler {
   }
 
   log(...args: unknown[]) {
-    console.log(this.username, '##', ...args)
+    console.log('Playlist:', ...args)
   }
 
-  error(...args: unknown[]) {
-    console.error(this.username, '##', ...args)
+  error(operation: string, error: unknown) {
+    const status = (error as ApiError)?.status
+    console.error(operation, Number.isInteger(status) ? status : 'Unknown status')
   }
 
   async init(user: User, signal: AbortSignal) {
@@ -164,7 +165,7 @@ class SpotifyCrawler {
       })
     } catch (e) {
       if ((e as ApiError).code === 'QUOTA_EXCEEDED') throw e
-      console.error(e)
+      this.error('Playlist cover upload failed', e)
     }
     return playlistId
   }
@@ -313,7 +314,7 @@ const updatePlaylist = async (
   try {
     const account = usersDb.getUser(user)
     if (!account) {
-      crawler.log(`User ${user} not found`)
+      crawler.log('User not found')
       return false
     }
     await crawler.init(account, job.controller.signal)
@@ -340,8 +341,9 @@ const updatePlaylist = async (
     usersDb.finishPublication(user, publication, { albumIds, trackUris })
   } catch (crawlErr) {
     if (job.controller.signal.aborted) return false
+    if ((crawlErr as ApiError).code === 'invalid_grant') return false
     job.phase = 'updating'
-    crawler.error(crawlErr)
+    crawler.error('Playlist update failed', crawlErr)
     const status = (crawlErr as ApiError).status
     if (status === 403) {
       crawler.log(
@@ -363,8 +365,7 @@ const updatePlaylist = async (
     try {
       await crawler.setError(crawler.playlistId, message)
     } catch (playlistError) {
-      crawler.error('Impossible to set error message')
-      crawler.error(playlistError)
+      crawler.error('Playlist error message update failed', playlistError)
     }
     return false
   } finally {
@@ -405,7 +406,7 @@ const crawl = (user: string, nbDays?: number, action: CrawlAction = 'crawl') => 
 const start = async () => {
   const userIds = usersDb.subscribedIds()
 
-  console.log('Users:', userIds.join(', '))
+  console.log('Scheduled playlist updates:', userIds.length)
 
   for (const userId of userIds) {
     await crawl(userId)
@@ -413,6 +414,7 @@ const start = async () => {
 }
 
 if (process.env.NODE_ENV === 'production') {
+  CronJob.from({ cronTime: '0 3 * * *', onTick: checkAuthorizations, start: true })
   CronJob.from({ cronTime: '0 0 * * 5', onTick: start, start: true })
 }
 
@@ -427,4 +429,4 @@ auth.emitter.on('delete', id => {
 })
 auth.emitter.on('reset', (id, nbDays) => crawl(id, nbDays, 'reset'))
 
-auth.listen(3000, () => console.log(`Listening with admin key "${config.ADMIN_KEY}"...`))
+auth.listen(3000, () => console.log('Listening on port 3000'))

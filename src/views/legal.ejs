@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="/logo-light.svg" type="image/svg+xml">
+    <link rel="icon" href="/logo-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+    <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/style.css">
+    <link rel="canonical" href="<%= homeUrl + page %>">
+    <title><%= title %> · Real Release Radar</title>
+  </head>
+  <body>
+    <div class="page legal">
+      <a class="back" href="/">← Real Release Radar</a>
+      <main>
+        <h1><%= title %></h1>
+        <p class="updated">Last updated <time datetime="2026-12-18">December 18, 2026</time></p>
+        <% if (page === 'privacy') { %>
+          <%- include('privacy') %>
+        <% } else { %>
+          <%- include('terms') %>
+        <% } %>
+        <h2 id="contact">Contact</h2>
+        <p>For the service at <a href="https://spotify.yboyer.dev/">spotify.yboyer.dev</a>, email
+          <a href="mailto:yboyer.dev@gmail.com">yboyer.dev@gmail.com</a>. Never send passwords or access tokens.</p>
+        <p>If you use a self-hosted copy, contact its operator. They control that copy’s data and hosting settings.</p>
+      </main>
+      <footer>
+        <a href="/">Real Release Radar</a>
+        <% if (page === 'privacy') { %>
+          <a href="/terms">Terms of use</a>
+        <% } else { %>
+          <a href="/privacy">Privacy policy</a>
+        <% } %>
+      </footer>
+    </div>
+  </body>
+</html>

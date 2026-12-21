@@ -3,6 +3,7 @@ import axios from 'axios'
 
 import { SPOTIFY_REQUEST_TIMEOUT_MS } from './api.ts'
 import config from './config.ts'
+import { activeJobs, clearSearchResult } from './playlist-job.ts'
 import usersDb from './users/db.ts'
 
 type TokenRequest =
@@ -50,7 +51,30 @@ async function requestTokens(parameters: TokenRequest, signal?: AbortSignal): Pr
   return data
 }
 
+// A playlist job starting during a background check must reuse its token exchange.
+const checks = new Map<string, Promise<string | null>>()
+
+async function checkAuthorizations() {
+  for (const id of usersDb.authorizedIds()) {
+    if (activeJobs.has(id) || checks.has(id)) continue
+    try {
+      const check = refresh(id)
+      checks.set(id, check)
+      await check
+    } catch (cause) {
+      const error = cause as { code?: string; status?: number }
+      if (error.status === 429) break
+      if (error.code !== 'invalid_grant')
+        console.error('Spotify authorization check failed', error.status)
+    } finally {
+      checks.delete(id)
+    }
+  }
+}
+
 async function refresh(id: string, signal?: AbortSignal) {
+  const check = checks.get(id)
+  if (check) return check
   const refreshToken = usersDb.getUser(id)?.refresh_token
   if (refreshToken) {
     try {
@@ -72,9 +96,13 @@ async function refresh(id: string, signal?: AbortSignal) {
         return tokens.access_token
       }
     } catch (cause) {
-      const error = cause as { status?: number; code?: string }
+      const error = cause as { status?: number; code?: string; message?: string }
       if (error.status !== 400 || error.code !== 'invalid_grant') throw error
-      usersDb.updateTokens(id, refreshToken, null, null)
+      if (/^refresh token (?:has been |was |is )?revoked\.?$/i.test(error.message ?? '')) {
+        if (usersDb.removeIfTokenMatches(id, refreshToken)) clearSearchResult(id)
+      } else {
+        usersDb.updateTokens(id, refreshToken, null, null)
+      }
     }
     // A user can reconnect while Spotify is processing the refresh.
     const current = usersDb.getUser(id)
@@ -88,4 +116,4 @@ async function refresh(id: string, signal?: AbortSignal) {
   )
 }
 
-export { refresh, requestTokens }
+export { checkAuthorizations, refresh, requestTokens }

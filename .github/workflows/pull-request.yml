@@ -32,3 +32,17 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: release-radar:permissions
+      - name: Check runtime permissions on a fresh volume
+        run: |
+          docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges \
+            --entrypoint sh release-radar:permissions -ec '
+              test "$(id -un)" = node
+              test ! -w /app/src
+              test ! -w /app/src/index.ts
+              test ! -w /app/src/users
+              test ! -w /app/node_modules
+              test "$(stat -c %a /app/apps/backend/users/dbs)" = 700
+              test -w /app/src/users/dbs
+            '

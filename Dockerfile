@@ -18,12 +18,13 @@ ENV NODE_ENV=production
 WORKDIR /app
 RUN apk --no-cache add curl
 COPY --from=production-deps /app/node_modules /app/node_modules
-COPY package.json ./
-COPY --chown=node:node src ./src
-COPY .github/large.jpg ./.github/large.jpg
+COPY --chown=0:0 package.json ./
+COPY --chown=0:0 --chmod=u=rwX,go=rX src ./src
+COPY --chown=0:0 .github/large.jpg ./.github/large.jpg
 # Existing deployments mount their database at this path.
 RUN mkdir -p /app/apps/backend/users/dbs \
     && chown node:node /app/apps/backend/users/dbs \
+    && chmod 0700 /app/apps/backend/users/dbs \
     && ln -s /app/apps/backend/users/dbs /app/src/users/dbs
 VOLUME ["/app/apps/backend/users/dbs"]
 USER node

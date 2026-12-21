@@ -1,0 +1,60 @@
+<p>Real Release Radar uses your Spotify data to find new releases and update a <strong>public playlist</strong>.
+  Other people can see the playlist and the music in it.</p>
+<p>yboyer operates spotify.yboyer.dev and is responsible for how this service uses your data.
+  OVH hosts the service in France.</p>
+
+<h2>What happens when you connect</h2>
+<p>You sign in on Spotify. Spotify sends the app your account ID, display name, profile image URL
+  and access credentials called tokens. The app stores these details and the number of artists you follow.
+  It does not receive your Spotify password.</p>
+<p>The tokens let the app make requests on your behalf, including Friday updates if you enable them.
+  The app needs this access to provide the service you request under the <a href="/terms">terms of use</a>.
+  You can browse this site without connecting.</p>
+
+<h2>How playlist updates work</h2>
+<p>The app reads the artists you follow and checks their releases. It stores artist names and IDs,
+  your preferences, the playlist ID, album and track IDs, and any unfinished update.
+  These records help avoid repeats and resume interrupted updates.</p>
+<p>The app reads the list of your playlists, including private ones, to find its public playlist.
+  It sends Spotify the playlist description, cover and track selection. Spotify processes your data
+  under its <a href="https://www.spotify.com/legal/privacy-policy/">privacy policy</a>.</p>
+
+<h2>Cookies and server logs</h2>
+<p>The app uses session cookies to verify the Spotify sign-in, remember the action you requested,
+  identify your account and display your profile and settings. It does not set advertising cookies
+  or use third-party tracking cookies. You can clear or block cookies in your browser.
+  Blocking them can prevent sign-in.</p>
+<p>To operate the service and investigate failures, the app logs request times, HTTP methods,
+  route templates, response codes and response times. It also logs sign-in actions, playlist update
+  progress and error statuses. These application logs omit IP addresses, Spotify user IDs,
+  query parameters and secret values.
+  The operator relies on a legitimate interest in keeping the service working and diagnosing faults.
+  The hosting provider may process these records on the operator’s behalf.</p>
+
+<h2>How long data stays and how to remove it</h2>
+<p>The service checks Spotify access daily only for accounts with a refresh token.
+  This includes accounts without weekly updates.
+  When Spotify explicitly reports that your refresh token was revoked, the app automatically
+  deletes your account records from its database. Temporary failures can delay detection.
+  If Spotify reports an expired token or gives no specific reason, the app discards the tokens
+  and keeps your settings and history for reconnection.</p>
+<p>Logging out clears the
+  profile and account cookies in this browser. It does not stop updates or delete your account records.</p>
+<ul>
+  <li>If weekly updates are active, select <strong>Unsubscribe from playlist</strong> in
+    <a href="/">playlist settings</a> and confirm with Spotify. This stops updates and removes
+    your account records from the app’s database.</li>
+  <li>If you never enabled updates or cannot sign in, <a href="#contact">contact the operator</a>
+    to request deletion. You do not need to enable updates first.</li>
+  <li>To revoke access, open <a href="https://www.spotify.com/account/apps/">Spotify’s app settings</a>
+    and select <strong>Remove Access</strong>. If you want to confirm deletion, <a href="#contact">contact the operator</a>.</li>
+</ul>
+<p>The playlist stays in your Spotify account until you remove it there. Deleting database records
+  does not erase existing server logs or any backup copies. Contact the operator for details about
+  their retention.</p>
+
+<h2>Your rights</h2>
+<p>You can ask for access, correction, deletion or a portable copy of your data.
+  You can also ask to restrict processing or object to it where applicable.
+  You may lodge a complaint with your local data protection authority or the
+  <a href="https://www.cnil.fr/en">CNIL in France</a>.</p>

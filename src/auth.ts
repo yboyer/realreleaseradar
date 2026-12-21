@@ -9,13 +9,10 @@ import morgan from 'morgan'
 import type { FollowedArtists } from './api.ts'
 import API from './api.ts'
 import config from './config.ts'
-import { mountPages, setProfileCookie } from './pages.ts'
+import { actionKey, mountPages, requireSameOrigin, setProfileCookie, stateKey } from './pages.ts'
 import { requestTokens } from './tools.ts'
 import { includesGuestAppearances } from './track-selection.ts'
 import usersDb from './users/db.ts'
-
-const stateKey = 'spotify_auth_state'
-const actionKey = 'rrr_action'
 
 const randomString = () => crypto.randomBytes(4).toString('hex')
 
@@ -55,7 +52,21 @@ type CrawlEvents = {
 const app = Object.assign(express(), { emitter: new EventEmitter<CrawlEvents>() })
 app.use(cookieParser(crypto.randomBytes(32).toString('hex')))
 app.use(
-  morgan(':date[iso] :remote-addr :method :url HTTP/:http-version :status - :response-time ms')
+  morgan<Request, Response>(
+    (tokens, req, res) => {
+      // Only use the declared route. The mount path can contain the admin key.
+      const route = req.route?.path
+      return [
+        tokens.date(req, res, 'iso'),
+        req.method,
+        Array.isArray(route) ? route.join('|') : (route ?? '-'),
+        tokens.status(req, res) ?? '-',
+        tokens['response-time'](req, res) ?? '-',
+        'ms',
+      ].join(' ')
+    },
+    { stream: { write: line => console.log(line.trimEnd()) } }
+  )
 )
 app.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -84,19 +95,24 @@ interface SpotifyProfile {
   images?: { url: string }[]
 }
 
+// A browser can log out while a validated callback is still awaiting Spotify.
+const callbacks = new Map<string, AbortController>()
+
 interface ActionContext {
   access_token: string
   refresh_token: string
   res: Response
+  signal: AbortSignal
   user: SpotifyProfile
 }
 
 const actions = {
-  async connect({ user, access_token, refresh_token, res }: ActionContext) {
+  async connect({ user, access_token, refresh_token, res, signal }: ActionContext) {
     const api = new API(access_token)
     const { data } = await api.get<FollowedArtists>('me/following?type=artist&limit=1')
 
-    const previous = usersDb.getUser(user.id)
+    if (signal.aborted) return res.redirect('/')
+    const previous = usersDb.connectionState(user.id)
     usersDb.connect(
       user.id,
       user.display_name,
@@ -105,7 +121,7 @@ const actions = {
       access_token,
       refresh_token
     )
-    if (previous?.subscribed && (!previous.refresh_token || previous.pendingPublication)) {
+    if (previous?.subscribed && (!previous.authorized || previous.pending)) {
       app.emitter.emit('crawl', user.id)
     }
     return setCookieAndSend(res, user.id)
@@ -152,29 +168,36 @@ const actions = {
 
 const actionNames = Object.keys(actions) as (keyof typeof actions)[]
 
-app.post('/createNow', startAuthorization)
-app.post('/unsubscribe', (req, res) => {
-  if (req.get('Origin') !== new URL(config.REDIRECT_URI).origin) return res.sendStatus(403)
-  const account = req.signedCookies.playlistAccount
-  if (typeof account !== 'string' || !account) return res.sendStatus(401)
+const sameOrigin = requireSameOrigin(config.REDIRECT_URI)
+app.get(['/connect', '/unsubscribe'], (_req, res) => res.redirect('/'))
+app.post('/connect', sameOrigin, express.urlencoded({ extended: false }), (req, res) => {
+  if (req.body?.terms !== 'accepted') return res.status(400).send('Please accept the terms of use.')
   return startAuthorization(req, res)
 })
-app.get(
-  actionNames.filter(k => k !== 'createNow' && k !== 'unsubscribe').map(k => `/${k}`),
+
+app.post(
+  ['/createNow', '/unsubscribe', '/subscribe', '/toggleFeaturing'],
+  sameOrigin,
   startAuthorization
 )
 
 function startAuthorization(req: Request, res: Response) {
+  callbacks.get(req.signedCookies[stateKey])?.abort()
   const state = crypto.randomBytes(32).toString('hex')
   const action = req.path.replace('/', '')
+  const account = req.signedCookies.playlistAccount
+  if (action !== 'connect' && (typeof account !== 'string' || !usersDb.getUser(account))) {
+    return res.sendStatus(401)
+  }
 
-  res.cookie(stateKey, state)
-  res.cookie(actionKey, authorizationAction(state, action, req.signedCookies.playlistAccount), {
+  const cookieOptions = {
     signed: true,
     httpOnly: true,
     sameSite: 'lax',
     secure: config.isProduction,
-  })
+  } as const
+  res.cookie(stateKey, state, cookieOptions)
+  res.cookie(actionKey, authorizationAction(state, action, account), cookieOptions)
 
   const scope = [
     'user-follow-read',
@@ -193,13 +216,13 @@ function startAuthorization(req: Request, res: Response) {
 }
 
 function authorizationAction(state: string, action: string, account: unknown) {
-  return JSON.stringify([state, action, action === 'unsubscribe' ? account : null])
+  return JSON.stringify([state, action, action === 'connect' ? null : account])
 }
 
 app.get('/callback', async (req, res) => {
   const code = typeof req.query.code === 'string' ? req.query.code || null : null
   const state = typeof req.query.state === 'string' ? req.query.state || null : null
-  const storedState = req.cookies ? req.cookies[stateKey] : null
+  const storedState = req.signedCookies[stateKey]
   const account = req.signedCookies.playlistAccount
   const action =
     state &&
@@ -207,33 +230,44 @@ app.get('/callback', async (req, res) => {
       name => authorizationAction(state, name, account) === req.signedCookies[actionKey]
     )
 
-  console.log('Action:', action)
-
   if (code === null || state === null || state !== storedState || !action) {
     return res.redirect(`/done/${encrypt({ value: 3 })}`)
   }
 
-  res.clearCookie(stateKey)
-  res.clearCookie(actionKey)
+  if (callbacks.has(state)) return res.sendStatus(409)
+  const controller = new AbortController()
+  const { signal } = controller
+  callbacks.set(state, controller)
+  try {
+    console.log('OAuth action:', action)
+    res.clearCookie(stateKey)
+    res.clearCookie(actionKey)
 
-  const { refresh_token, access_token } = await requestTokens({
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: config.REDIRECT_URI,
-  })
+    const { refresh_token, access_token } = await requestTokens({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: config.REDIRECT_URI,
+    })
 
-  const api = new API(access_token)
-  const { data: user } = await api.get<SpotifyProfile>('me')
-  console.log('Logged user', user.id)
+    if (signal.aborted) return res.redirect('/')
+    const api = new API(access_token)
+    const { data: user } = await api.get<SpotifyProfile>('me')
 
-  if (action === 'unsubscribe' && user.id !== account) return res.sendStatus(403)
+    if (signal.aborted) return res.redirect('/')
+    if (action !== 'connect' && (user.id !== account || !usersDb.getUser(user.id))) {
+      return res.sendStatus(403)
+    }
 
-  return actions[action]({
-    user,
-    access_token,
-    refresh_token,
-    res,
-  })
+    return await actions[action]({
+      signal,
+      user,
+      access_token,
+      refresh_token,
+      res,
+    })
+  } finally {
+    callbacks.delete(state)
+  }
 })
 
 const handleSpotifyError: ErrorRequestHandler = (error, _req, res, next) => {
@@ -260,8 +294,20 @@ app.get('/done/:code', (req, res) => {
 })
 
 const adminRouter = express.Router()
+const adminAuthorization = Buffer.from(`Bearer ${config.ADMIN_KEY}`)
+adminRouter.use((req, res, next) => {
+  const authorization = Buffer.from(req.get('Authorization') ?? '')
+  if (
+    !config.ADMIN_KEY ||
+    authorization.length !== adminAuthorization.length ||
+    !crypto.timingSafeEqual(authorization, adminAuthorization)
+  ) {
+    return res.set('WWW-Authenticate', 'Bearer').sendStatus(401)
+  }
+  next()
+})
 for (const action of ['crawl', 'reset'] as const) {
-  adminRouter.get(`/${action}/:userId`, (req, res) => {
+  adminRouter.post(`/${action}/:userId`, (req, res) => {
     const { nbDays } = req.query
     let days: number | undefined
     if (nbDays !== undefined) {
@@ -273,7 +319,7 @@ for (const action of ['crawl', 'reset'] as const) {
     return res.redirect(`/done/${encrypt({ value: 1 })}`)
   })
 }
-app.use(`/admin/${config.ADMIN_KEY}`, adminRouter)
+app.use('/admin', adminRouter)
 
 app.get('/ask', (_req, res) => {
   if (!config.DISCUSSION) {
@@ -282,10 +328,25 @@ app.get('/ask', (_req, res) => {
   res.redirect(config.DISCUSSION)
 })
 
-mountPages(app)
-
-app.get('/{*splat}', (_req, res) => {
-  res.redirect('/')
+// A missing or expired authorization requires a fresh Spotify sign-in.
+app.get('/', (req, res, next) => {
+  const id = req.signedCookies.playlistAccount
+  if (req.cookies.user && (!id || !usersDb.hasUsableAuthorization(id))) {
+    res.clearCookie('user')
+    res.clearCookie('playlistAccount')
+    delete req.cookies.user
+  }
+  next()
 })
+
+mountPages(app, config.REDIRECT_URI, state => callbacks.get(state)?.abort())
+
+// Express otherwise logs the original error, which may contain a request URL.
+const handleRequestError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) return next(new Error('Request failed after headers were sent'))
+  const status = error.status ?? error.statusCode
+  res.sendStatus(Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500)
+}
+app.use(handleRequestError)
 
 export default app
