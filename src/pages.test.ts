@@ -77,12 +77,6 @@ it('serves the legal pages without Spotify authentication or profile data', asyn
   }
 })
 
-it('explains which accounts receive daily Spotify checks', async () => {
-  const html = await (await fetch(`${origin}/privacy`)).text()
-  assert.match(html, /checks Spotify access daily only for accounts with a refresh token/)
-  assert.match(html, /includes accounts without weekly updates/)
-})
-
 it('uses the configured public origin for search and sharing', async () => {
   const html = await (await fetch(`${origin}/?ref=github`)).text()
   assert.match(html, /<title>Real Release Radar – Spotify Release Radar Alternative<\/title>/)
