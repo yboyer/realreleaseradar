@@ -173,33 +173,23 @@ it('logs out by clearing the display cookie and returning to the connect screen'
   assert.match(await home.text(), /action="\/connect"/)
 })
 
-it('keeps revalidation for scripts, stylesheets and text files', async () => {
-  for (const [file, type] of [
-    ['style.css', 'text/css'],
-    ['playlist-status.js', 'text/javascript'],
-    ['robots.txt', 'text/plain'],
-    ['fonts/inter-license.txt', 'text/plain'],
-  ]) {
+it('serves static files with the expected content type and cache duration', async () => {
+  for (const [file, type, maxAge] of [
+    ['style.css', 'text/css', 0],
+    ['playlist-status.js', 'text/javascript', 0],
+    ['robots.txt', 'text/plain', 0],
+    ['fonts/inter-license.txt', 'text/plain', 0],
+    ['share.png', 'image/png', 604800],
+    ['fonts/inter.woff2', 'font/woff2', 604800],
+    ['playlist-cover.jpg', 'image/jpeg', 604800],
+    ['logo-light.svg', 'image/svg+xml', 604800],
+    ['logo-dark.svg', 'image/svg+xml', 604800],
+    ['github.svg', 'image/svg+xml', 604800],
+  ] as const) {
     const response = await fetch(`${origin}/${file}`, { method: 'HEAD' })
     assert.equal(response.status, 200, file)
     assert.equal(response.headers.get('content-type')?.split(';')[0], type, file)
-    assert.equal(response.headers.get('cache-control'), 'public, max-age=0', file)
-  }
-})
-
-it('serves images and the font with a seven-day cache', async () => {
-  for (const [file, type] of [
-    ['share.png', 'image/png'],
-    ['fonts/inter.woff2', 'font/woff2'],
-    ['playlist-cover.jpg', 'image/jpeg'],
-    ['logo-light.svg', 'image/svg+xml'],
-    ['logo-dark.svg', 'image/svg+xml'],
-    ['github.svg', 'image/svg+xml'],
-  ]) {
-    const response = await fetch(`${origin}/${file}`, { method: 'HEAD' })
-    assert.equal(response.status, 200, file)
-    assert.equal(response.headers.get('content-type')?.split(';')[0], type, file)
-    assert.equal(response.headers.get('cache-control'), 'public, max-age=604800', file)
+    assert.equal(response.headers.get('cache-control'), `public, max-age=${maxAge}`, file)
   }
 })
 
