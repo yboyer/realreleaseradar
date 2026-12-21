@@ -37,19 +37,13 @@ By default, a guest appearance on one track can bring an entire album or compila
 
 ### Token encryption and upgrades
 
-Set `TOKEN_ENCRYPTION_KEY` before the first start. Generate 32 random bytes once with `openssl rand -hex 32`. Save the 64 hexadecimal characters in your secret manager. Use a separate key from `ADMIN_KEY`. Keep a secure copy separate from the data volume. Use the same key on every restart and restore. Missing, invalid or incorrect keys block startup. Losing the key makes the stored tokens unrecoverable.
+**Before first start**, run `openssl rand -hex 32` once. Set `TOKEN_ENCRYPTION_KEY` to the result. Store it in a secret manager separate from the data volume. Never reuse `ADMIN_KEY`. Every restart and restore requires the same key. Losing it makes stored Spotify tokens unrecoverable.
 
-**Before upgrading**, stop all instances and make a protected backup of the entire data directory. Verify that you can restore it. Allow extra disk space for SQLite to rebuild the database. Run only one instance during and after the upgrade.
+**Before upgrading**, stop all instances and other processes that write to the database. Securely back up the entire data directory, including `.sqlite-initialized` if present. Test the restore and allow extra disk space for SQLite to rebuild the database.
 
-The app encrypts Spotify access and refresh tokens with AES-256-GCM. Other profile and playlist data stays readable in SQLite. The upgrade imports NeDB on a new database or encrypts existing SQLite v1 tokens in place. It never imports NeDB over an existing v1 database.
+Run only one instance during and after the upgrade. The app automatically imports NeDB into a new database or upgrades SQLite v1 in place. It encrypts only Spotify tokens. Old NeDB files, including `~` files, backups and snapshots may still contain plaintext tokens. Review them before deletion.
 
-During a new NeDB import, the app records each file it reads and a digest of its contents in the same SQLite transaction. After committing, it rebuilds SQLite, checks integrity and foreign keys, and verifies token decryption. It deletes only imported files whose contents still match. Keep all other writers stopped until cleanup finishes.
-
-If cleanup fails, resolve the error and restart with the same key. Keep SQLite in place. The app skips missing files and preserves new or changed files. Upgrades from SQLite v1 and interrupted upgrades without an import record preserve the old NeDB files. Unused copies, including some `~` files, may contain plaintext tokens. Review these separately before removing them. To roll back, restore the pre-upgrade backup first.
-
-Keep the hidden `.sqlite-initialized` marker with the database, including in backups. Once this marker exists, a missing or uninitialized SQLite database stops startup. Restore a verified SQLite backup with its matching key. Do not remove the marker to replay NeDB. An entirely empty replacement volume cannot be distinguished from a new installation.
-
-The migration does not change existing backups or snapshots. They may still contain plaintext tokens.
+**If cleanup fails**, keep SQLite in place, fix the error and restart with the same key. If the database is missing, restore a verified backup with its matching key. Never delete `.sqlite-initialized` to repeat the import. To roll back, restore the pre-upgrade backup first.
 
 ### Run with Docker
 
