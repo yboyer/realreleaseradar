@@ -68,22 +68,31 @@ p {
 }
 
 h1 {
-  font-size: clamp(2.6rem, 6vw, 4rem);
+  font-size: 2.6rem;
   font-weight: 750;
   line-height: 1.02;
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
 
-.intro {
-  max-width: 32ch;
-  margin-top: 1.25rem;
-  font-size: 1.125rem;
-  color: var(--muted);
+@media (min-width: 48rem) {
+  h1 {
+    font-size: 3.5rem;
+  }
 }
 
-.intro + .intro {
-  margin-block: 0.875rem 1rem;
+@media (min-width: 60rem) {
+  h1 {
+    font-size: 4.45rem;
+  }
+}
+
+.intro {
+  max-width: 38ch;
+  margin-block: 1.25rem 1rem;
+  font-size: 1.125rem;
+  color: var(--muted);
+  text-wrap: pretty;
 }
 
 .agreement {
@@ -108,18 +117,45 @@ h1 {
 }
 
 .example-playlist {
-  text-decoration: none;
+  position: relative;
+  border-radius: 8px;
 }
 
-.example-playlist span {
+.example-playlist > svg {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  color: #ccc;
+}
+
+.example-playlist > span {
+  position: absolute;
+  inset: 0;
   display: flex;
   gap: 0.35rem;
   align-items: center;
-  margin-top: 0.875rem;
+  justify-content: center;
+  padding: 0.25rem;
+  font-weight: 650;
+  color: white;
+  text-align: center;
+  background: #0009;
+  border-radius: inherit;
+  opacity: 0;
 }
 
-.availability {
-  margin-top: 0.5rem;
+.example-playlist:is(:hover, :focus-visible) > svg {
+  opacity: 0;
+}
+
+.example-playlist:is(:hover, :focus-visible) > span {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .example-playlist > :is(svg, span) {
+    transition: opacity 200ms ease-in-out;
+  }
 }
 
 button,
@@ -244,12 +280,9 @@ button {
   color: var(--ink);
 }
 
-.example-playlist,
-.availability,
 .permissions,
 .profile p,
-.preference p,
-footer {
+.preference p {
   font-size: 0.9rem;
   color: var(--muted);
 }
@@ -306,13 +339,18 @@ footer {
   cursor: default;
 }
 
+.source {
+  gap: 0.5rem;
+}
+
 footer {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1rem;
   align-items: center;
   justify-content: space-between;
-  padding-top: 0.35rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
   border-top: 1px solid var(--rule);
 }
 
@@ -378,7 +416,7 @@ footer a,
   margin-top: 0.75rem;
 }
 
-:is(.back, footer a, .logout, .example-playlist):hover {
+:is(.back, footer a, .logout):hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -404,6 +442,11 @@ footer a,
     justify-self: start;
   }
 
+  .example-playlist > span {
+    gap: 0.125rem;
+    font-size: clamp(0.75rem, 2svh, 1rem);
+  }
+
   .settings .cover {
     width: 5rem;
   }
@@ -415,17 +458,9 @@ footer a,
     padding-top: 0;
   }
 
-  .example-playlist span {
-    margin-top: 0.5rem;
-  }
-
   .intro {
-    margin-top: 0.75rem;
+    margin-block: 0.75rem 0.5rem;
     font-size: 1rem;
-  }
-
-  .intro + .intro {
-    margin-block: 0.75rem 1rem;
   }
 }
 
@@ -445,7 +480,7 @@ footer a,
     padding-block: 0 1rem;
   }
 
-  .example-playlist .cover {
+  .example-playlist {
     max-width: 68svh;
   }
 
@@ -453,8 +488,7 @@ footer a,
     font-size: 2rem;
   }
 
-  .intro,
-  .intro + .intro {
+  .intro {
     margin-block: 0.75rem;
     font-size: 1rem;
   }

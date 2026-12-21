@@ -45,7 +45,13 @@
         <% } else { %>
           <a class="example-playlist" href="https://open.spotify.com/playlist/2wZEvRyE35ldaeh8dpDTnV" target="_blank" rel="noopener" aria-label="View example playlist on Spotify (opens in a new tab)">
             <img class="cover" src="/playlist-cover.jpg" width="640" height="640" alt="">
-            <span>View example playlist <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></span>
+            <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+              <path id="playlist-arrow" d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+            <span>
+              View example playlist
+              <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><use href="#playlist-arrow"/></svg>
+            </span>
           </a>
         <% } %>
         <div>
@@ -81,13 +87,12 @@
             <script src="/playlist-status.js" defer></script>
             <form method="post" action="<%= profile.subscribed ? '/unsubscribe' : '/subscribe' %>">
               <button type="submit" class="button secondary">
-                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates' %>
+                <%= profile.subscribed ? 'Unsubscribe from playlist' : 'Enable weekly updates on Fridays' %>
               </button>
             </form>
           <% } else { %>
             <h1>Real Release Radar</h1>
-            <p class="intro">Spotify’s Release Radar can miss releases.</p>
-            <p class="intro">Get new singles and full albums from the artists you follow in one playlist. You can also have it updated automatically every Friday.</p>
+            <p class="intro">New singles and full albums from the artists you follow, in one Spotify playlist.</p>
             <form class="connect" method="post" action="/connect">
               <div class="agreement">
                 <input type="checkbox" id="terms" name="terms" value="accepted" required>
@@ -98,7 +103,6 @@
                 Connect with Spotify
               </button>
             </form>
-            <p class="availability">Free and open source.</p>
             <details class="permissions">
               <summary>Why Spotify permissions?</summary>
               <p>Real Release Radar checks which artists you follow and creates a public playlist. It needs access to your playlists, including private ones, to find that playlist again. It also needs permission to update the tracks and upload the cover.</p>
@@ -108,7 +112,7 @@
       </main>
       <footer>
         <a class="source" href="https://github.com/yboyer/realreleaseradar" rel="noopener" target="_blank">
-          <img src="/github.svg" width="18" height="18" alt="">
+          <img src="/github.svg" width="16" height="16" alt="">
           Source on GitHub
         </a>
         <nav aria-label="Legal">
